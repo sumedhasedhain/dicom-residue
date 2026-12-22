@@ -1,0 +1,17 @@
+$ python -m dicom_residue.demo clean demo/clean
+Synthetic clean export: demo/clean
+
+$ dicom-residue demo/clean
+26 files: 26 checked
+
+Not decided by this scan:
+  - 130 UIDs that only --known could prove were replaced
+  - 26 images whose pixels were not looked at
+  - 124 values accepted as dummies or pseudonyms
+  - no --known list was given, so original UIDs and identifiers were not compared
+
+0 fail, 0 review. No residue found by the checks that ran.
+No findings does not mean that the files are anonymous. This is not a statement of compliance with HIPAA, GDPR, DICOM PS3.15 or any other rule.
+
+$ echo $?
+0
