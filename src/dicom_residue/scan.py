@@ -1,9 +1,11 @@
 """Read a folder of DICOM files and collect findings. Files are only ever opened for reading."""
 
+import contextlib
 import logging
 import os
 import re
 import warnings
+import zlib
 from collections import Counter, defaultdict
 from collections.abc import Iterator
 from dataclasses import dataclass, field
@@ -17,6 +19,7 @@ from pydicom.datadict import keyword_for_tag
 from pydicom.dataelem import RawDataElement
 from pydicom.dataset import Dataset
 from pydicom.errors import InvalidDicomError
+from pydicom.filereader import _read_file_meta_info, read_preamble
 from pydicom.multival import MultiValue
 from pydicom.sequence import Sequence
 from pydicom.uid import DeflatedExplicitVRLittleEndian
@@ -27,6 +30,7 @@ from dicom_residue.table import RULES, SAFE_CREATORS, is_safe_private, rule_for
 
 MAX_VALUE_BYTES = 8 * 1024 * 1024
 MAX_DEPTH = 32
+MAX_INFLATED_BYTES = 256 * 1024 * 1024
 
 PIXEL_TAGS = {0x7FE00010, 0x7FE00008, 0x7FE00009, 0x54001010}
 # Coded values and version strings: long numbers and dates here are vocabulary, not people.
@@ -45,11 +49,14 @@ META_TAGS = {
 TEXT_VRS = {"LO", "LT", "SH", "ST", "UC", "UT", "UR"}
 TERM_VRS = TEXT_VRS | {"AE", "CS", "PN", "IS", "DS"}
 DATE_VRS = {"DA", "DT", "TM"}
+DATE_CHARACTERS = re.compile(r"[\d:.+\- ]*")
 DICOMDIR = "1.2.840.10008.1.3.10"
 SECONDARY_CAPTURE = "1.2.840.10008.5.1.4.1.1.7"
 # E.3.1 names ultrasound; the other modalities are this project's judgement.
 BURNED_IN_MODALITIES = {"US", "IVUS", "ES", "XC", "GM", "SC", "OT", "RF", "XA"}
 DAYS_APART = 7
+UNUSED = "(no block)"  # stands for the creator of a private creator element that names nothing
+UNDECIDED_UIDS = "UIDs that only a complete --known list could prove were replaced"
 
 
 @dataclass(frozen=True)
@@ -197,6 +204,7 @@ class _Scanner:
     # -------------------------------------------------------------- reading
 
     def _read(self, path: Path) -> pydicom.FileDataset:
+        """Only after _inflated_end has shown that a deflated file is safe to unpack."""
         ds = pydicom.dcmread(path, defer_size=MAX_VALUE_BYTES)
         if not ds:
             raise ValueError("empty data set")
@@ -204,12 +212,21 @@ class _Scanner:
 
     def _survey(self, path: Path, info: FileInfo) -> None:
         try:
+            size, tail, trailing = _inflated_end(path) or (*_end(path), False)
             ds = self._read(path)
-            problem = _truncated(ds, path)  # before the walk, which drops the raw offsets
+            problem = _truncated(ds, size, tail)  # before the walk, which drops the raw offsets
+            if trailing:
+                problem = "bytes after the compressed data were not examined"
             elements = list(self._walk(ds))
         except InvalidDicomError:
             info.status = "not-dicom"
             info.detail = "no DICM marker at byte 128, so it was not checked"
+            return
+        except _TooLarge:
+            info.status = "corrupt"
+            info.detail = (
+                f"unpacks to more than {MAX_INFLATED_BYTES // 2**20} MB, so it was not examined"
+            )
             return
         except Exception as error:  # hostile input: pydicom raises many different types
             info.status = "corrupt"
@@ -251,12 +268,14 @@ class _Scanner:
             raw = ds.get_item(tag, keep_deferred=True)
             length = getattr(raw, "length", 0)
             if getattr(raw, "value", b"") is None and length and length > MAX_VALUE_BYTES:
-                yield Element(number, "large", None, where)
+                yield Element(number, "large", None, where, self._creator_or_none(ds, number))
                 continue
             try:
                 element = ds[tag]
                 vr, value = str(element.VR), element.value
                 creator = _creator(ds, number) if group & 1 else ""
+                if group & 1 and 0x10 <= low <= 0xFF and not _has_block(ds, number):
+                    creator = UNUSED
             except Exception:  # one damaged element must not hide the others
                 yield self._finding(
                     REVIEW, "undecodable", where, "could not be decoded, so it was not checked"
@@ -274,6 +293,12 @@ class _Scanner:
                     continue
                 for number_, item in enumerate(value, 1):
                     yield from self._walk(item, f"{where}[{number_}].", depth + 1)
+
+    def _creator_or_none(self, ds: Dataset, tag: int) -> str:
+        try:
+            return _creator(ds, tag) if tag >> 16 & 1 else ""
+        except Exception:  # a damaged creator element is reported on its own
+            return ""
 
     # -------------------------------------------------------------- one file
 
@@ -321,30 +346,32 @@ class _Scanner:
 
     def _check_element(self, e: Element) -> None:
         self.result.elements += 1
+        before = len(self.result.findings)
         action = self._check_rule(e)
-        if e.vr == "UI":
-            self._check_uids(e, action)
-        elif e.vr in DATE_VRS:
-            if self.dates != "keep":
-                for value in _strings(e.value):
-                    if detect.parse_da(value) in self.known.dates and e.vr != "TM":
-                        self._add(
-                            FAIL,
-                            "known-identifier",
-                            e.where,
-                            "holds a date from the --known list",
-                            action,
-                            value,
-                        )
-        elif e.vr in TERM_VRS:
-            private = bool(e.tag >> 16 & 1)
-            patterns = (e.vr in TEXT_VRS) and e.tag not in CODE_TAGS
-            # A PatientName that already has its own finding would otherwise match itself.
-            terms = [self.known] if e.vr == "PN" else [self.known, self.study_terms]
-            for value in _strings(e.value):
-                self._check_text(
-                    value, e.where, terms, patterns, private or e.vr in TEXT_VRS, e.vr == "CS"
+        if e.vr == "large":
+            self.result.unverified["values over 8 MB, contents not searched"] += 1
+            if len(self.result.findings) == before:
+                self._add(
+                    REVIEW, "not-examined", e.where, "is over 8 MB, so it was not examined", action
                 )
+        elif e.vr == "UI":
+            self._check_uids(e, action)
+        elif e.vr in DATE_VRS | {"AS"}:
+            for value in _strings(e.value):
+                self._check_text(value, e.where, [self.known], False)
+                if e.vr != "AS" and not DATE_CHARACTERS.fullmatch(value) and action in ("", *"KC"):
+                    self._add(REVIEW, "malformed", e.where, "is not a date or time", action, value)
+        elif e.vr in TERM_VRS:
+            creator = bool(e.tag >> 16 & 1) and 0x10 <= (e.tag & 0xFFFF) <= 0xFF
+            for value in _strings(e.value):
+                patterns = (
+                    e.vr in TEXT_VRS
+                    and e.tag not in CODE_TAGS
+                    and not (creator and value in SAFE_CREATORS)  # "SIEMENS MR HEADER"
+                )
+                # A PatientName that already has its own finding would otherwise match itself.
+                terms = [self.known] if e.vr == "PN" else [self.known, self.study_terms]
+                self._check_text(value, e.where, terms, patterns, e.vr == "CS")
         elif isinstance(e.value, (bytes, bytearray)):
             self._check_binary(bytes(e.value), e.where)
 
@@ -354,7 +381,18 @@ class _Scanner:
         if _is_empty(e):
             return ""
         if group & 1 and 0x10 <= low <= 0xFF:
-            return ""  # the private creator is reported with the block it names
+            if e.creator == UNUSED and not (
+                "retain-safe-private" in self.options and _joined(e.value) in SAFE_CREATORS
+            ):
+                self._add(
+                    FAIL,
+                    "private",
+                    e.where,
+                    "private creator without a block",
+                    "X",
+                    _joined(e.value),
+                )
+            return ""  # otherwise it is reported with the block it names
         if group == 0x0004 and self.sop_class != DICOMDIR:
             self._add(FAIL, "annex-e", e.where, "group 0004 is only allowed in a DICOMDIR (E.1.1)")
         rule = rule_for(e.tag)
@@ -362,8 +400,6 @@ class _Scanner:
         sequence = isinstance(e.value, Sequence)
         value = "" if sequence or e.vr == "large" else _joined(e.value)
 
-        if e.vr == "large":
-            self.result.unverified["values over 8 MB, contents not searched"] += 1
         if group & 1:
             known_creator = e.creator in SAFE_CREATORS
             if action == "C" and is_safe_private(e.tag, e.creator):
@@ -391,23 +427,59 @@ class _Scanner:
             )
         elif action == "U" or e.vr == "UI":
             pass  # counted by _check_uids
-        elif not sequence:
+        elif sequence:
+            if self._has_content(e.value):
+                self._add(
+                    REVIEW,
+                    "annex-e",
+                    e.where,
+                    "must be emptied or replaced; confirm that these contents are dummies",
+                    action,
+                )
+        elif e.vr != "large":
             self._check_dummy(e, action)
         return action
+
+    def _has_content(self, items: Sequence, depth: int = 0) -> bool:
+        """Something inside a sequence that is neither a dummy nor only structure.
+
+        UIDs are counted elsewhere, and code strings are fixed vocabulary.
+        """
+        if depth > MAX_DEPTH:
+            return True
+        for item in items:
+            for element in item:
+                e = Element(int(element.tag), str(element.VR), element.value, "")
+                if isinstance(e.value, Sequence):
+                    if self._has_content(e.value, depth + 1):
+                        return True
+                elif not (
+                    e.vr in ("UI", "CS")
+                    or _is_empty(e)
+                    or all(self._is_dummy(e, v) for v in _strings(e.value) or [_joined(e.value)])
+                ):
+                    return True
+        return False
+
+    def _check_name(self, e: Element, value: str, action: str) -> None:
+        """A person name is accepted only if it is recognised; anything else gets a finding."""
+        known_rule = "must be emptied or replaced" if action else "not in Table E.1-1"
+        rule = "annex-e" if action else "unlisted-name"
+        if self._is_dummy(e, value):
+            self.result.unverified["values accepted as dummies or pseudonyms"] += 1
+        elif detect.person_shape(value):
+            severity = FAIL if detect.person_shape(value) > 1 else REVIEW
+            message = f"{known_rule}, but looks like a person's name"
+            self._add(severity, rule, e.where, message, action, value)
+        else:
+            message = f"{known_rule}, and is not a recognised stand-in for a name"
+            self._add(REVIEW, rule, e.where, message, action, value)
 
     def _check_dummy(self, e: Element, action: str) -> None:
         """Codes with Z or D allow a dummy value, so presence alone proves nothing."""
         for value in _strings(e.value) or [_joined(e.value)]:
-            if e.vr == "PN" and (parts := detect.person_shape(value)) and not self._allowed(value):
-                severity = FAIL if parts > 1 else REVIEW
-                self._add(
-                    severity,
-                    "annex-e",
-                    e.where,
-                    "must be emptied or replaced, but looks like a person's name",
-                    action,
-                    value,
-                )
+            if e.vr == "PN":
+                self._check_name(e, value, action)
             elif self._is_dummy(e, value):
                 self.result.unverified["values accepted as dummies or pseudonyms"] += 1
             else:
@@ -422,8 +494,10 @@ class _Scanner:
                 )
 
     def _is_dummy(self, e: Element, value: str) -> bool:
-        if self._allowed(value) or e.vr == "PN":
+        if self._allowed(value):
             return True
+        if e.vr == "PN":
+            return detect.is_stand_in_name(value)
         if e.vr in ("DA", "DT"):
             return detect.is_dummy_date(value)
         if e.vr in ("TM", "AS"):
@@ -438,24 +512,15 @@ class _Scanner:
         """A dummy that cannot tell anything: a dummy date, or a stand-in word without a number."""
         values = _strings(e.value)
         return bool(values) and all(
-            self._is_dummy(e, v)
-            and detect.person_shape(v) == 0
-            and (e.vr in ("DA", "DT") or not re.search(r"[1-9]", v))
+            self._is_dummy(e, v) and (e.vr in ("DA", "DT") or not re.search(r"[1-9]", v))
             for v in values
         )
 
     def _check_unlisted(self, e: Element) -> None:
         """Attributes outside Table E.1-1 whose value representation is a risk by itself."""
         for value in _strings(e.value):
-            if e.vr == "PN" and (parts := detect.person_shape(value)) and not self._allowed(value):
-                self._add(
-                    FAIL if parts > 1 else REVIEW,
-                    "unlisted-name",
-                    e.where,
-                    "not in Table E.1-1, but looks like a person's name",
-                    "",
-                    value,
-                )
+            if e.vr == "PN":
+                self._check_name(e, value, "")
             elif e.vr in DATE_VRS and self.dates == "remove" and not self._is_dummy(e, value):
                 self._add(
                     REVIEW,
@@ -468,20 +533,20 @@ class _Scanner:
 
     def _check_uids(self, e: Element, action: str) -> None:
         for value in _strings(e.value):
-            if value in self.known.uids and action != "K":
-                self._add(
-                    FAIL,
-                    "known-identifier",
-                    e.where,
-                    "holds an original UID from the --known list",
-                    action,
-                    value,
-                )
+            if not re.fullmatch(r"[\d.]+", value):
+                self._add(REVIEW, "malformed", e.where, "is not a UID", action, value)
+                self._check_text(value, e.where, [self.known, self.study_terms], True)
                 continue
-            for hit in self.known.find(value):
-                self._add(hit.severity, hit.rule, e.where, hit.message, action, value)
-            if action not in ("", "K", "X") and not self.known.uids:
-                self.result.unverified["UIDs that only --known could prove were replaced"] += 1
+            if value in self.known.uids:
+                message = "holds an original UID from the --known list"
+                self._add(FAIL, "known-identifier", e.where, message, action, value)
+                continue
+            for severity, message in self.known.find_in_uid(value):
+                self._add(severity, "known-identifier", e.where, message, action, value)
+            if action not in ("", "K", "X"):
+                self.result.unverified[UNDECIDED_UIDS] += 1
+            if detect.has_date_component(value) and not value.startswith("1.2.840.10008."):
+                self.result.unverified["UIDs with a part that reads as a date"] += 1
 
     def _check_text(
         self,
@@ -489,10 +554,14 @@ class _Scanner:
         where: str,
         terms: list[Terms],
         patterns: bool,
-        dates: bool,
         coded: bool = False,
+        level: int = detect.TEXT,
     ) -> None:
-        """Report each stretch of text once, by the strongest evidence for it."""
+        """Report each stretch of text once, by the strongest evidence for it.
+
+        The --known list is compared whatever the options are: they say which attributes may stay,
+        and the list says which values must not.
+        """
         hits: list[Hit] = []
         for index, source in enumerate(terms):
             hits += [
@@ -503,70 +572,69 @@ class _Scanner:
                 and not (coded and h.severity == REVIEW)
             ]
         for m in detect.UID_TEXT.finditer(text):
-            if m[0] in self.known.uids and "retain-uids" not in self.options:
-                hits.append(
-                    Hit(
-                        FAIL,
-                        "known-identifier",
-                        "contains an original UID from the --known list",
-                        *m.span(),
-                    )
-                )
-        if dates:
-            for hit, meanings in detect.find_dates(text):
-                if self.dates != "keep" and meanings & self.known.dates:
-                    hits.append(
-                        Hit(
-                            FAIL,
-                            "known-identifier",
-                            "contains a date from the --known list",
-                            hit.start,
-                            hit.end,
-                        )
-                    )
-                elif patterns and self.dates == "remove":
+            if m[0] in self.known.uids:
+                message = "contains an original UID from the --known list"
+                hits.append(Hit(FAIL, "known-identifier", message, *m.span()))
+            for severity, message in self.known.find_in_uid(m[0]):
+                hits.append(Hit(severity, "known-identifier", message, *m.span()))
+        if patterns or self.known.dates:
+            for hit, meanings, needed in detect.find_dates(text):
+                if meanings & self.known.dates:
+                    severity = detect.known_date_severity(hit, text)
+                    message = "contains a date from the --known list"
+                    hits.append(Hit(severity, "known-identifier", message, hit.start, hit.end))
+                elif patterns and needed <= level and self.dates == "remove":
                     hits.append(hit)
-                elif patterns and self.dates == "modified":
-                    hits.append(
-                        Hit(
-                            REVIEW,
-                            hit.rule,
-                            "contains a date; confirm that it was modified",
-                            hit.start,
-                            hit.end,
-                        )
-                    )
+                elif patterns and needed <= level and self.dates == "modified":
+                    message = "contains a date; confirm that it was modified"
+                    hits.append(Hit(REVIEW, hit.rule, message, hit.start, hit.end))
         if patterns:
             hits += [
                 h for h in detect.find_patterns(text) if not self._allowed(text[h.start : h.end])
             ]
-        taken: list[tuple[int, int]] = []
+        taken = bytearray(len(text))
         for hit in sorted(hits, key=lambda h: h.severity != FAIL):
-            if all(hit.end <= start or hit.start >= end for start, end in taken):
-                taken.append((hit.start, hit.end))
+            if not any(taken[hit.start : hit.end]):
+                taken[hit.start : hit.end] = b"\1" * (hit.end - hit.start)
                 self._add(hit.severity, hit.rule, where, hit.message, "", text[hit.start : hit.end])
+        if self.known.needles and not hits and not text.isascii():
+            # Text in a character set that the file does not declare is read as Latin-1.
+            with contextlib.suppress(UnicodeEncodeError):
+                self._check_bytes(text.encode("latin-1"), where)
+
+    def _check_bytes(self, data: bytes, where: str) -> None:
+        for name in self.known.find_bytes(data):
+            message = "contains a name from the --known list in another character set"
+            self._add(FAIL, "known-identifier", where, message, "", name)
 
     def _check_binary(self, data: bytes, where: str) -> None:
         """Search readable text inside a binary value, including UTF-16 and unknown VRs."""
-        data = data.replace(b"\0", b"")
+        before = len(self.result.findings)
+        # UTF-16 has a NUL beside each Latin letter; any other NUL separates two fields.
+        joined = re.sub(
+            rb"[\x20-\x7e\xa0-\xff](?:\0[\x20-\x7e\xa0-\xff]){3,}",
+            lambda m: m[0].replace(b"\0", b""),
+            data,
+        ).replace(b"\0", b"\n")
         try:
-            text = data.decode("utf-8")
+            text = joined.decode("utf-8")
         except UnicodeDecodeError:
-            text = data.decode("latin-1")
+            text = joined.decode("latin-1")
         # Random bytes contain short surnames and things like a@b.c by chance. So unless the whole
         # value is text, a match counts only if it is strong and either long or among plain words.
-        whole = text.isprintable()
+        whole = re.sub(r"[\t\n\f\r]", "", text).isprintable()
         for run in re.findall(r"[^\x00-\x1f\x7f-\x9f]{4,}", text):
-            before = len(self.result.findings)
-            self._check_text(run, where, [self.known, self.study_terms], True, True)
+            plain = len(re.findall(r"[A-Za-z0-9 ]", run)) >= 0.7 * len(run) and len(run) >= 8
+            start = len(self.result.findings)
+            self._check_text(run, where, [self.known, self.study_terms], whole or plain)
             if not whole:
-                plain = len(re.findall(r"[A-Za-z0-9 ]", run)) >= 0.7 * len(run) and len(run) >= 8
-                self.result.findings[before:] = [
+                self.result.findings[start:] = [
                     f
-                    for f in self.result.findings[before:]
-                    if f.severity == FAIL
-                    and (plain or (len(f.value) >= 5 and not f.rule.startswith("text-")))
+                    for f in self.result.findings[start:]
+                    if f.severity == FAIL and (plain or len(f.value) >= 5)
                 ]
+        if not any(f.rule == "known-identifier" for f in self.result.findings[before:]):
+            self._check_bytes(data, where)
 
     def _check_meta(self, e: Element, ds: pydicom.FileDataset) -> None:
         self.result.elements += 1
@@ -584,8 +652,9 @@ class _Scanner:
                     str(e.value),
                 )
             self._check_uids(e, RULES["00020003"].action(self.options))
-        elif e.tag in META_TAGS:
-            value = _joined(e.value)
+            return
+        value = _joined(e.value)
+        if e.tag in META_TAGS and not (self._allowed(value) or detect.is_placeholder(value)):
             self._add(
                 REVIEW,
                 "file-meta",
@@ -594,10 +663,12 @@ class _Scanner:
                 "",
                 value,
             )
-            if isinstance(e.value, bytes):
-                self._check_binary(e.value, e.where)
-            else:
-                self._check_text(value, e.where, [self.known, self.study_terms], False, False)
+        if isinstance(e.value, bytes):
+            self._check_binary(e.value, e.where)
+        elif e.vr == "UI":
+            self._check_uids(e, "")
+        else:
+            self._check_text(value, e.where, [self.known, self.study_terms], False)
 
     def _check_markers(self, ds: pydicom.FileDataset) -> None:
         if self.sop_class == DICOMDIR:
@@ -651,7 +722,9 @@ class _Scanner:
         )
 
     def _check_path(self, info: FileInfo) -> None:
-        self._check_text(info.path, "file path", [self.known, self.study_terms], True, True)
+        for part in info.path.split("/"):
+            terms = [self.known, self.study_terms]
+            self._check_text(part, "file path", terms, True, level=detect.PATH)
 
     def _check_path_uids(self, info: FileInfo, ds: Dataset) -> None:
         """A tool that replaces UIDs but copies file names leaves the original UID in the path."""
@@ -768,6 +841,47 @@ class _Scanner:
 # ------------------------------------------------------------------ helpers
 
 
+class _TooLarge(Exception):
+    pass
+
+
+def _end(path: Path) -> tuple[int, bytes]:
+    with path.open("rb") as handle:
+        size = handle.seek(0, os.SEEK_END)
+        handle.seek(max(0, size - 8))
+        return size, handle.read(8)
+
+
+def _inflated_end(path: Path) -> tuple[int, bytes, bool] | None:
+    """Unpack a deflated file without keeping it, because a small one can fill the memory.
+
+    Returns the unpacked size, its last 8 bytes, and whether bytes follow the compressed data.
+    """
+    with path.open("rb") as handle:
+        read_preamble(handle, force=False)
+        meta = _read_file_meta_info(handle)
+        if meta.get("TransferSyntaxUID") != DeflatedExplicitVRLittleEndian:
+            return None
+        unpacker = zlib.decompressobj(-zlib.MAX_WBITS)
+        size, tail, chunk = 0, b"", b""
+        while not unpacker.eof:
+            chunk = unpacker.unconsumed_tail or handle.read(2**16)
+            out = unpacker.decompress(chunk, 2**20)
+            if not chunk and not out:
+                raise ValueError("compressed data ends early")
+            size += len(out)
+            tail = (tail + out)[-8:]
+            if size > MAX_INFLATED_BYTES:
+                raise _TooLarge
+        rest = unpacker.unused_data + handle.read(2)
+        return size, tail, rest not in (b"", b"\0")  # one NUL pads to an even length
+
+
+def _has_block(ds: Dataset, creator_tag: int) -> bool:
+    first = (creator_tag & 0xFFFF0000) | (creator_tag & 0xFF) << 8
+    return any(first <= int(tag) <= first | 0xFF for tag in ds.keys())  # noqa: SIM118
+
+
 def _real_date(value: str) -> date | None:
     return None if detect.is_dummy_date(value) else detect.parse_da(value)
 
@@ -801,11 +915,8 @@ def _creator(ds: Dataset, tag: int) -> str:
     return str(ds[owner].value).strip() if block >= 0x10 and owner in ds else ""
 
 
-def _truncated(ds: pydicom.FileDataset, path: Path) -> str:
-    """pydicom accepts a file that breaks off, so compare the last element with the file size."""
-    if ds.file_meta.get("TransferSyntaxUID") == DeflatedExplicitVRLittleEndian:
-        return ""  # offsets are inside the compressed stream, which zlib checks itself
-    size = path.stat().st_size
+def _truncated(ds: pydicom.FileDataset, size: int, tail: bytes) -> str:
+    """pydicom accepts a file that breaks off, so compare the last element with the size."""
     last, end, closed = 0, 0, True
     for tag in ds.keys():  # noqa: SIM118 - iterating the data set itself decodes it
         raw = ds.get_item(tag, keep_deferred=True)
@@ -816,12 +927,10 @@ def _truncated(ds: pydicom.FileDataset, path: Path) -> str:
         if start > last:
             last, closed = start, not open_ended
             end = size if length is None or open_ended else start + length
-    if not closed:
-        with path.open("rb") as handle:
-            handle.seek(-8, os.SEEK_END)
-            tail = handle.read(8)
-        if tail not in (b"\xfe\xff\xdd\xe0\0\0\0\0", b"\xff\xfe\xe0\xdd\0\0\0\0"):
-            return "the last element is not closed; the file is truncated and was checked only up to there"
+    if not closed and tail not in (b"\xfe\xff\xdd\xe0\0\0\0\0", b"\xff\xfe\xe0\xdd\0\0\0\0"):
+        return (
+            "the last element is not closed; the file is truncated and was checked only up to there"
+        )
     if end > size:
         return "the file ends in the middle of a value; it is truncated and was checked only up to there"
     if end < size:

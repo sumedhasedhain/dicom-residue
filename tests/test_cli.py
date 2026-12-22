@@ -90,7 +90,8 @@ def test_masked_paths_hide_identifiers(tmp_path: Path, known: bool) -> None:
         "json": json_path.read_text("utf-8"),
         "html": body,
     }.items():
-        assert "CT_IM0001.dcm" in content
+        assert "file-1" in content
+        assert "CT_IM0001" not in content
         for part in hidden:
             assert not re.search(rf"\b{re.escape(part)}\b", content), f"{part} in {name}"
 

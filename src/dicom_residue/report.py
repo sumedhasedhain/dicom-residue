@@ -5,10 +5,10 @@ from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
 from html import escape
-from re import sub
+from re import fullmatch, sub
 
 from dicom_residue import __version__
-from dicom_residue.detect import FAIL, REVIEW, mask, mask_path
+from dicom_residue.detect import FAIL, REVIEW, has_unknown_word, mask, path_labels
 from dicom_residue.scan import Finding, Result
 from dicom_residue.table import SOURCE
 
@@ -56,9 +56,11 @@ def verdict(result: Result) -> str:
 
 def coverage(result: Result) -> list[str]:
     lines = [f"{count} {what}" for what, count in sorted(result.unverified.items())]
-    hidden = sum(mask_path(f.path)[1] for f in result.files)
-    if hidden:
-        lines.append(f"{hidden} file paths with words the tool does not know; read them yourself")
+    unknown = sum(has_unknown_word(f.path) for f in result.files)
+    if unknown:
+        lines.append(
+            f"{unknown} file paths with words that could be names; read them with --reveal"
+        )
     if not result.known:
         lines.append(
             "no --known list was given, so original UIDs and identifiers were not compared"
@@ -71,19 +73,16 @@ def _n(count: int, noun: str) -> str:
 
 
 def _paths(result: Result, reveal: bool) -> list[str]:
-    if reveal:
-        return [info.path for info in result.files]
-    found: dict[int, list[str]] = {}
-    for f in result.findings:
-        if f.where == "file path" and f.file is not None:
-            found.setdefault(f.file, []).append(f.value)
-    return [mask_path(info.path, found.get(i, ()))[0] for i, info in enumerate(result.files)]
+    paths = [info.path for info in result.files]
+    return paths if reveal else path_labels(paths)
 
 
 def _value(finding: Finding, reveal: bool) -> str:
     if not finding.value:
         return ""
-    return finding.value if reveal else mask(finding.value)
+    if reveal or fullmatch(r"\d+ bytes of binary data", finding.value):
+        return finding.value
+    return mask(finding.value)
 
 
 def _tally(result: Result) -> str:

@@ -7,7 +7,10 @@ from dicom_residue.detect import FAIL, REVIEW, KnownFileError, Terms, load_known
 
 
 def found(text: str) -> set[tuple[str, str]]:
-    hits = [*detect.find_patterns(text), *(hit for hit, _ in detect.find_dates(text))]
+    hits = [
+        *detect.find_patterns(text),
+        *(h for h, _, level in detect.find_dates(text) if level == detect.TEXT),
+    ]
     return {(hit.severity, hit.rule) for hit in hits}
 
 
@@ -202,8 +205,18 @@ def test_known_file_errors_name_the_line_not_the_value(
 
 
 def test_masks() -> None:
-    assert detect.mask("Smith") == "S\u2022\u2022\u2022 (5 characters)"
-    assert detect.mask("Joe") == "\u2022\u2022\u2022 (3 characters)"
-    masked, unknown = detect.mask_path("SUBJ-001/Smith_CT_48210937/1.2.3.4.5.6.dcm")
-    assert masked == "SUBJ-001/\u2022\u2022\u2022\u2022\u2022_CT_########/###########.dcm"
-    assert unknown
+    assert detect.mask("Smith") == "\u2022\u2022\u2022 (5 characters)"
+    assert detect.mask("Q") == "\u2022\u2022\u2022 (1 character)"
+    paths = ["a/Smith/1.dcm", "a/Smith/2.dcm", "b/Smith/1.dcm", "top.dcm"]
+    assert detect.path_labels(paths) == [
+        "folder-1/folder-2/file-1",
+        "folder-1/folder-2/file-2",
+        "folder-3/folder-4/file-3",
+        "file-4",
+    ]
+
+
+@pytest.mark.parametrize("path", ["Ray_Case.dcm", "Pat Head 1961/IM1.dcm", "Case^Pat", "x/Li.dcm"])
+def test_paths_with_possible_names_are_counted(path: str) -> None:
+    assert detect.has_unknown_word(path)
+    assert not detect.has_unknown_word("SUBJ-001/study_2/IM0001.dcm")

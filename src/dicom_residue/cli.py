@@ -4,6 +4,7 @@ import argparse
 import re
 import sys
 from pathlib import Path
+from typing import NoReturn
 
 from dicom_residue import __version__
 from dicom_residue.detect import KnownFileError, Terms, load_known
@@ -24,6 +25,13 @@ class UsageError(Exception):
     pass
 
 
+class _Parser(argparse.ArgumentParser):
+    def error(self, message: str) -> NoReturn:
+        """argparse repeats what was typed, which can be a folder named after a patient."""
+        quoting = r"(unrecognized arguments|invalid choice|explicit argument|ambiguous option).*"
+        super().error(re.sub(quoting, r"\1 (not repeated here)", message, flags=re.DOTALL))
+
+
 def main(argv: list[str] | None = None) -> int:
     for stream in (sys.stdout, sys.stderr):  # Windows consoles may not be UTF-8
         if hasattr(stream, "reconfigure"):
@@ -37,7 +45,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
+    parser = _Parser(
         prog="dicom-residue",
         description="Check de-identified DICOM files for identifiers that survived. "
         "Reads only; never changes a DICOM file.",
@@ -90,7 +98,8 @@ def _run(args: argparse.Namespace) -> int:
         try:
             allow = re.compile(args.allow)
         except re.error as error:
-            raise UsageError(f"--allow is not a valid regular expression: {error}") from None
+            at = f" (position {error.pos})" if error.pos is not None else ""
+            raise UsageError(f"--allow is not a valid regular expression{at}") from None
     outputs = [path for path in (args.json, args.html) if path is not None]
     _check_outputs(outputs, root, args.known)
     try:
@@ -105,8 +114,10 @@ def _run(args: argparse.Namespace) -> int:
     print(to_text(result, args.reveal))
     for path, render in ((args.json, to_json), (args.html, to_html)):
         if path is not None:
+            # File names need not be valid Unicode; write the odd part as an escape.
+            document = render(result, args.reveal).encode("utf-8", "backslashreplace")
             try:
-                path.write_text(render(result, args.reveal), encoding="utf-8", newline="\n")
+                path.write_bytes(document)
             except OSError as error:
                 raise UsageError(f"could not write a report: {error.strerror}") from None
     return result.exit_code
