@@ -34,7 +34,7 @@ dicom-residue = "dicom_residue.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-dicom_residue = ["annex_e.json"]
+dicom_residue = ["annex_e.json", "py.typed"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -46,6 +46,7 @@ target-version = "py311"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "S", "SIM", "RET", "PTH"]
+ignore = ["E501"] # the formatter wraps code; long messages stay on one line
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["S101", "S603"]
