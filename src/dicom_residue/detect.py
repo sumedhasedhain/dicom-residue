@@ -376,11 +376,13 @@ def mask(value: str) -> str:
     )
 
 
-def mask_path(path: str) -> tuple[str, bool]:
-    """Hide every word that is not imaging vocabulary and every number of 5 or more digits.
+def mask_path(path: str, found: Iterable[str] = ()) -> tuple[str, bool]:
+    """Hide everything in a path that could identify somebody.
 
-    Detectors cannot recognise an arbitrary surname in a folder name, so paths are masked by
-    allow-list. The second value says whether an unrecognised word was hidden.
+    Detectors cannot recognise an arbitrary surname in a folder name, so words are shown only if
+    they are on an allow-list, and numbers only below 1000. Before that, everything a pattern
+    matches is hidden, and so are the strings in `found`, which other checks have reported.
+    The second value says whether an unrecognised word was hidden.
     """
     unknown = False
 
@@ -388,24 +390,30 @@ def mask_path(path: str) -> tuple[str, bool]:
         nonlocal unknown
         word = m[0]
         if word.isdecimal():
-            return word if len(word) < 5 else "#" * len(word)
-        if len(word) < 3 or _fold(word) in _PATH_WORDS:
+            return word if len(word) <= 4 and int(word) < 1000 else "#" * len(word)
+        if _fold(word) in _PATH_WORDS:
             return word
         unknown = True
         return "\u2022" * len(word)
 
-    # A UID can be an original identifier even when each of its parts is short.
-    path = UID_TEXT.sub(lambda m: "#" * len(m[0]), path)
+    hits = [*find_patterns(path), *(hit for hit, _ in find_dates(path))]
+    spans = [(h.start, h.end) for h in hits] + [m.span() for m in UID_TEXT.finditer(path)]
+    spans += [m.span() for value in found if value for m in re.finditer(re.escape(value), path)]
+    for start, end in spans:
+        path = path[:start] + "#" * (end - start) + path[end:]
     return _WORDS.sub(hide, path), unknown
 
 
+# Vocabulary that is also a surname or a given name is not shown in a path.
+_ALSO_NAMES = frozenset(
+    "best black blade day field fine foot gray grey hand heart long low mark may rest short small "
+    "stone white young".split()
+)
 _PATH_WORDS = (
-    VOCABULARY
+    (VOCABULARY - _ALSO_NAMES)
     | PLACEHOLDER_WORDS
     | frozenset(
-        """
-    dcm dicom dicomdir img ima instance export output data txt csv json pdf zip html xml nii
-    readme visit session baseline scans slices files
-    """.split()
+        "dcm dicom dicomdir img im ima i instance export output data txt csv json pdf zip html xml nii "
+        "readme visit session baseline scans slices files cr dx mg nm pt us sc sr se st s v".split()
     )
 )

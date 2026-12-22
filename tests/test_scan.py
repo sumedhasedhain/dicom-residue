@@ -1,6 +1,7 @@
 """Scans of real files written to disk; the planted identifiers are the known answers."""
 
 import hashlib
+import random
 from pathlib import Path
 
 import pydicom
@@ -233,6 +234,22 @@ def test_names_inside_private_binary(scan_one: ScanOne, encoding: str) -> None:
     block = ds.private_block(0x0029, "VENDOR", create=True)
     block.add_new(0x01, "OB", b"\xff\xfe\x01\0" + "Quillfeather".encode(encoding) + b"\x02\0")
     assert "known-identifier" in {f.rule for f in scan_one(ds, known=known())}
+
+
+def test_patterns_inside_mixed_binary(scan_one: ScanOne) -> None:
+    ds = clean_file(1, 1, 1)
+    data = b"\x01\x00\x02read by Dr. Smith\n2023-04-05\x00\x02tel 555-234-5678\x07"
+    ds.private_block(0x0029, "VENDOR", create=True).add_new(0x01, "OB", data)
+    found = {f.rule for f in scan_one(ds)}
+    assert found == {"private", "text-name", "text-date", "text-phone"}
+
+
+@pytest.mark.parametrize("seed", range(3))
+def test_random_bytes_do_not_look_like_people(scan_one: ScanOne, seed: int) -> None:
+    ds = clean_file(1, 1, 1)
+    noise = random.Random(seed).randbytes(4_000_000)  # noqa: S311
+    ds.private_block(0x0029, "VENDOR", create=True).add_new(0x01, "OB", noise)
+    assert [f.rule for f in scan_one(ds, known=known(value="Lee^Kim"))] == ["private"]
 
 
 def test_private_sequence_in_implicit_vr(scan_one: ScanOne) -> None:

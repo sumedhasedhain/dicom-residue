@@ -24,7 +24,7 @@ FAIL   (0029,1011)
 FAIL   file path
        contains a full name from the --known list
        value: Q••• (18 characters)
-       2 files: #2 ••••••••••••_•••••/IM0005.dcm, #3 ••••••••••••_•••••/IM0006.dcm
+       2 files: #2 ##################/IM0005.dcm, #3 ##################/IM0006.dcm
 FAIL   StudyDescription [X]
        must be removed, but has a value
        value: C••• (39 characters)
@@ -47,26 +47,26 @@ FAIL   ImageComments
        2 files: #6 SUBJ-001/IM0003.dcm, #7 SUBJ-001/IM0004.dcm
 FAIL   OriginalAttributesSequence [X]
        must be removed, but has a value
-       1 file: #2 ••••••••••••_•••••/IM0005.dcm
+       1 file: #2 ##################/IM0005.dcm
 FAIL   OriginalAttributesSequence[1].ModifiedAttributesSequence [X]
        must be removed, but has a value
-       1 file: #2 ••••••••••••_•••••/IM0005.dcm
+       1 file: #2 ##################/IM0005.dcm
 FAIL   OriginalAttributesSequence[1].ModifiedAttributesSequence[1].PatientName [Z]
        must be emptied or replaced, but looks like a person's name
        value: Q••• (18 characters)
-       1 file: #2 ••••••••••••_•••••/IM0005.dcm
+       1 file: #2 ##################/IM0005.dcm
 FAIL   OriginalAttributesSequence[1].ModifiedAttributesSequence[1].PatientName
        contains a full name from the --known list
        value: Q••• (18 characters)
-       1 file: #2 ••••••••••••_•••••/IM0005.dcm
+       1 file: #2 ##################/IM0005.dcm
 FAIL   OriginalAttributesSequence[1].ModifiedAttributesSequence[1].PatientID
        contains an identifier from the --known list
        value: 4••• (8 characters)
-       1 file: #2 ••••••••••••_•••••/IM0005.dcm
+       1 file: #2 ##################/IM0005.dcm
 FAIL   ReferencedImageSequence[1].ReferencedSOPInstanceUID [U]
        holds an original UID from the --known list
        value: 1••• (35 characters)
-       1 file: #3 ••••••••••••_•••••/IM0006.dcm
+       1 file: #3 ##################/IM0006.dcm
 FAIL   ReferringPhysicianName [Z]
        must be emptied or replaced, but looks like a person's name
        value: O••• (12 characters)
@@ -121,7 +121,7 @@ REVIEW file
 REVIEW OriginalAttributesSequence[1].ModifiedAttributesSequence[1].PatientID [Z/D]
        must be emptied or replaced; confirm that this value is a dummy
        value: 4••• (8 characters)
-       1 file: #2 ••••••••••••_•••••/IM0005.dcm
+       1 file: #2 ##################/IM0005.dcm
 REVIEW StudyDate [Z]
        must be emptied or replaced; confirm that this date or time is a dummy
        value: 2••• (8 characters)

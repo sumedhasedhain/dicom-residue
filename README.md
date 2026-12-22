@@ -12,7 +12,7 @@ it opens files for reading only and never changes one.
 
 ## Quick start
 
-Needs Python 3.11 or newer.
+Needs Python 3.12 or newer.
 
 ```
 git clone https://github.com/sumedhasedhain/dicom-residue
@@ -60,7 +60,7 @@ claims for itself are ignored on purpose. `--help` lists all ten.
 Values like `SUBJ-001` or `ANONYMIZED` are recognised without it.
 
 **`--reveal`** prints values in full. By default every output masks values to their first character
-and length, and masks words in file paths that it does not recognise as imaging vocabulary.
+and length. In file paths it shows only imaging vocabulary and numbers below 1000.
 
 | Exit code | Meaning |
 | --- | --- |
@@ -76,7 +76,7 @@ A finished scan looks like this (complete output for the
 FAIL   ReferencedImageSequence[1].ReferencedSOPInstanceUID [U]
        holds an original UID from the --known list
        value: 1••• (35 characters)
-       1 file: #3 ••••••••••••_•••••/IM0006.dcm
+       1 file: #3 ##################/IM0006.dcm
 ```
 
 The HTML report is one file without scripts or external requests.
@@ -112,7 +112,7 @@ Measured on synthetic data only; [details and limits](docs/evidence/false-positi
 | --- | --- |
 | 26 correctly de-identified files with awkward but harmless content | 0 |
 | 40 files processed by dicom-anonymizer 2.1.0 with its 2026c table | 0 |
-| The same 40 files with that tool's default 2023 table | 2270 fail, 370 review: 21 top-level attributes added to the standard's table later |
+| The same 40 files with that tool's default 2023 table | 2270 fail, 370 review, in 21 top-level attributes that the 2023 table lacks and the 2026c table has |
 | 175 protocol names, first run | 9 review, 0 fail |
 | 175 protocol names, after fixing 7 of them | 2 review, 0 fail |
 

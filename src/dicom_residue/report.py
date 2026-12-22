@@ -9,7 +9,7 @@ from re import sub
 
 from dicom_residue import __version__
 from dicom_residue.detect import FAIL, REVIEW, mask, mask_path
-from dicom_residue.scan import FileInfo, Finding, Result
+from dicom_residue.scan import Finding, Result
 from dicom_residue.table import SOURCE
 
 DISCLAIMER = (
@@ -70,8 +70,14 @@ def _n(count: int, noun: str) -> str:
     return f"{count} {noun}{'' if count == 1 else 's'}"
 
 
-def _path(info: FileInfo, reveal: bool) -> str:
-    return info.path if reveal else mask_path(info.path)[0]
+def _paths(result: Result, reveal: bool) -> list[str]:
+    if reveal:
+        return [info.path for info in result.files]
+    found: dict[int, list[str]] = {}
+    for f in result.findings:
+        if f.where == "file path" and f.file is not None:
+            found.setdefault(f.file, []).append(f.value)
+    return [mask_path(info.path, found.get(i, ()))[0] for i, info in enumerate(result.files)]
 
 
 def _value(finding: Finding, reveal: bool) -> str:
@@ -92,6 +98,7 @@ def _tally(result: Result) -> str:
 
 def to_text(result: Result, reveal: bool = False) -> str:
     lines = [_tally(result), ""]
+    paths = _paths(result, reveal)
     for group in group_findings(result.findings):
         f, files = group.first, group.files
         action = f" [{f.action}]" if f.action else ""
@@ -99,9 +106,7 @@ def to_text(result: Result, reveal: bool = False) -> str:
         lines.append(f"       {f.message}")
         if value := _value(f, reveal):
             lines.append(f"       value: {_printable(value)}")
-        shown = ", ".join(
-            f"#{i + 1} {_printable(_path(result.files[i], reveal))}" for i in files[:3]
-        )
+        shown = ", ".join(f"#{i + 1} {_printable(paths[i])}" for i in files[:3])
         more = f" and {len(files) - 3} more" if len(files) > 3 else ""
         lines.append(f"       {_n(len(files), 'file')}: {shown}{more}")
     if result.findings:
@@ -127,6 +132,7 @@ def _printable(text: str) -> str:
 
 def to_json(result: Result, reveal: bool = False) -> str:
     severities = Counter(f.severity for f in result.findings)
+    paths = _paths(result, reveal)
     document = {
         "schema": 1,
         "tool": {"name": "dicom-residue", "version": __version__},
@@ -147,7 +153,7 @@ def to_json(result: Result, reveal: bool = False) -> str:
         "files": [
             {
                 "number": i,
-                "path": _path(info, reveal),
+                "path": paths[i - 1],
                 "status": info.status,
                 **({"detail": info.detail} if info.detail else {}),
             }
@@ -221,6 +227,7 @@ footer p{overflow-wrap:anywhere}
 def to_html(result: Result, reveal: bool = False) -> str:
     """One self-contained page without scripts. Every inserted string goes through escape()."""
     groups = group_findings(result.findings)
+    paths = _paths(result, reveal)
     worst: dict[int, str] = {}
     per_file: Counter[int] = Counter()
     for f in result.findings:
@@ -238,7 +245,7 @@ def to_html(result: Result, reveal: bool = False) -> str:
     sheet_note = f"<p class='note'>{omitted} more files are not drawn.</p>" if omitted else ""
 
     listed = "".join(
-        f"<li id='file-{i + 1}'>#{i + 1} <code>{escape(_path(result.files[i], reveal))}</code> "
+        f"<li id='file-{i + 1}'>#{i + 1} <code>{escape(paths[i])}</code> "
         f"{_n(per_file[i], 'finding')}</li>"
         for i in flagged[:MAX_FRAMES]
     )
@@ -248,7 +255,7 @@ def to_html(result: Result, reveal: bool = False) -> str:
         panels: dict[str, list[Group]] = {}
         for group in groups:  # sorted by severity, so the first group sets the panel's colour
             panels.setdefault(_any_item(group.first.where), []).append(group)
-        body = "".join(_panel(result, members, reveal) for members in panels.values())
+        body = "".join(_panel(paths, members, reveal) for members in panels.values())
     options = ", ".join(sorted(result.options)) or "none"
     banner = (
         "<p class='reveal'>This report shows identifiers in full (--reveal). Protect it like the "
@@ -307,23 +314,23 @@ def _frame(index: int, severity: str | None) -> str:
     )
 
 
-def _panel(result: Result, groups: list[Group], reveal: bool) -> str:
+def _panel(paths: list[str], groups: list[Group], reveal: bool) -> str:
     """Everything that was found in one attribute."""
     where = escape(_any_item(groups[0].first.where))
     return (
         f"<section class='finding {groups[0].first.severity}'><h3><code>{where}</code></h3>"
-        f"{''.join(_problem(result, g, reveal) for g in groups)}</section>"
+        f"{''.join(_problem(paths, g, reveal) for g in groups)}</section>"
     )
 
 
-def _problem(result: Result, group: Group, reveal: bool) -> str:
+def _problem(paths: list[str], group: Group, reveal: bool) -> str:
     f = group.first
     action = f" [{escape(f.action)}]" if f.action else ""
     items = []
     for item in group.findings[:MAX_EXAMPLES]:
         value = _value(item, reveal)
         shown = f": <code>{escape(value)}</code>" if value else ""
-        path = escape(_path(result.files[item.file], reveal)) if item.file is not None else ""
+        path = escape(paths[item.file]) if item.file is not None else ""
         items.append(f"<li>#{(item.file or 0) + 1} <code>{path}</code>{shown}</li>")
     rest = len(group.findings) - len(items)
     if rest > 0:

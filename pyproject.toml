@@ -7,7 +7,7 @@ name = "dicom-residue"
 version = "0.1.0"
 description = "Checks DICOM files that are supposed to be de-identified for identifiers that survived"
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Sumedha Sedhain" }]
@@ -42,7 +42,7 @@ addopts = "-q"
 
 [tool.ruff]
 line-length = 100
-target-version = "py311"
+target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "S", "SIM", "RET", "PTH"]
@@ -53,4 +53,5 @@ ignore = ["E501", "SIM905"] # the formatter wraps code; long messages and word l
 
 [tool.mypy]
 strict = true
+python_version = "3.12"
 files = ["src", "tests", "tools"]

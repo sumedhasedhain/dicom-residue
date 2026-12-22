@@ -553,9 +553,20 @@ class _Scanner:
             text = data.decode("utf-8")
         except UnicodeDecodeError:
             text = data.decode("latin-1")
-        # Four printable characters in a row, the default of the Unix `strings` tool.
+        # Random bytes contain short surnames and things like a@b.c by chance. So unless the whole
+        # value is text, a match counts only if it is strong and either long or among plain words.
+        whole = text.isprintable()
         for run in re.findall(r"[^\x00-\x1f\x7f-\x9f]{4,}", text):
-            self._check_text(run, where, [self.known, self.study_terms], text.isprintable(), True)
+            before = len(self.result.findings)
+            self._check_text(run, where, [self.known, self.study_terms], True, True)
+            if not whole:
+                plain = len(re.findall(r"[A-Za-z0-9 ]", run)) >= 0.7 * len(run) and len(run) >= 8
+                self.result.findings[before:] = [
+                    f
+                    for f in self.result.findings[before:]
+                    if f.severity == FAIL
+                    and (plain or (len(f.value) >= 5 and not f.rule.startswith("text-")))
+                ]
 
     def _check_meta(self, e: Element, ds: pydicom.FileDataset) -> None:
         self.result.elements += 1

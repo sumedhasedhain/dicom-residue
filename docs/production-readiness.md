@@ -15,12 +15,15 @@ Version 0.1.0 is usable as one check among several before a release. It is not e
 
 - It has never been run on real patient data by its author. All measurements use synthetic files.
 - Names in free text without a title, a label or a known list are missed. How often is unknown.
-- Private sequences in implicit VR arrive as raw bytes. They are searched for known names, not walked.
+- Private sequences in implicit VR arrive as raw bytes. They are searched as text, not walked.
+- In binary values that are not text throughout, only strong matches are reported, because random bytes
+  contain short names and ambiguous dates by chance.
 - Values over 8 MB are reported as not searched.
 - A file cut exactly between two elements is a valid shorter DICOM file and is not noticed.
 - The patterns assume Western dates and North American or international telephone numbers. E-mail
   and record number labels are English.
-- Only Python 3.13 on Windows was run during development. CI covers Linux and Python 3.11.
+- Only Python 3.13 on Windows was run during development. CI is configured for Linux and Python
+  3.12 but has not run yet.
 - Nobody outside the project has reviewed the code.
 
 **Operating it**

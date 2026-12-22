@@ -25,7 +25,7 @@ invented identifier. Scanned as they are, they give 28240 fail and 12040 review.
 
 The findings with the 2023 table are not false. They sit in 21 top-level attributes, such as
 Issuer of Clinical Trial Protocol ID and ROI Creator Sequence, that still hold the original names
-and numbers. The 2023 table of that tool has 609 entries and its 2026c table has 655. This is a
+and numbers. None of the 21 is in the 2023 table of that tool, and all of them are in its 2026c table. This is a
 reason to choose the newer table, not a defect of the anonymiser.
 
 This corpus was not held out. Its first scan led to changes: the replacement values

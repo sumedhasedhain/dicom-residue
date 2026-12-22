@@ -65,6 +65,36 @@ def test_no_output_contains_a_planted_identifier(leaky: tuple[Path, Path], tmp_p
     assert demo.MRN in revealed
 
 
+PATH_SECRETS = [
+    "1961-09-23", "555-234-5678", "078-05-1120", "MRN_4821", "LI_WU", "Young_Mark", "Smith Jo",
+    "19610923", "a.person@example.org", "CT_48210937", "1.2.826.0.1.99999.5.2",
+]  # fmt: skip
+
+
+@pytest.mark.parametrize("known", [True, False])
+def test_masked_paths_hide_identifiers(tmp_path: Path, known: bool) -> None:
+    for secret in PATH_SECRETS:
+        demo.save(demo.clean_file(1, 1, 1), tmp_path / "export" / secret / "CT_IM0001.dcm")
+    csv_path = tmp_path / "known.csv"
+    csv_path.write_text("kind,value\nname,Young^Mark\nname,Smith^Jo\n", "utf-8")
+    json_path, html_path = tmp_path / "r.json", tmp_path / "r.html"
+    options = ["--known", csv_path] if known else []
+    # A date option switches off date findings, but must not switch off the masking of dates.
+    options += ["--option", "retain-full-dates", "--json", json_path, "--html", html_path]
+    done = run(tmp_path / "export", *options)
+    hidden = {part for s in PATH_SECRETS for part in re.split(r"[_ ]", s)} - {"CT", "MRN"}
+    page = html_path.read_text("utf-8")
+    body = page[page.index("<body>") :]
+    for name, content in {
+        "out": done.stdout,
+        "json": json_path.read_text("utf-8"),
+        "html": body,
+    }.items():
+        assert "CT_IM0001.dcm" in content
+        for part in hidden:
+            assert not re.search(rf"\b{re.escape(part)}\b", content), f"{part} in {name}"
+
+
 def test_json_report(leaky: tuple[Path, Path], tmp_path: Path) -> None:
     export, known = leaky
     out = tmp_path / "r.json"

@@ -74,7 +74,7 @@ None of these come from a standard.
 ## Masking
 
 Values are cut to the first character and the length. Paths are masked by allow-list, since no detector
-knows every surname: a word that is not imaging vocabulary becomes dots, and a number of five or more
-digits becomes `#`. pydicom quotes bad values in warnings and log lines, so both are off during a scan,
+knows every surname: everything a pattern or another check found becomes `#`, a word that is not
+imaging vocabulary becomes dots, and a number from 1000 becomes `#`. pydicom quotes bad values in warnings and log lines, so both are off during a scan,
 and errors name only the exception type. Hashes are not offered as a substitute, because E.1.1 warns that
 unencrypted hashes are open to dictionary attacks.
