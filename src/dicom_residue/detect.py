@@ -25,7 +25,7 @@ PLACEHOLDER_WORDS = frozenset(
     anon anonym anonymous anonymized anonymised deidentified deid de identified id removed
     redacted unknown none dummy subject subj sub patient pat pseudo pseudonym study site
     case participant trial phantom test null na not available applicable x xx xxx xxxx http
-    https invalid
+    https invalid auto default unspecified
     """.split()
 )
 
@@ -265,7 +265,7 @@ _DATES = [
     (re.compile(_L + r"(\d{4})([-/.])(\d{1,2})\2(\d{1,2})(?=T\d|" + _R + ")"), "y-md", FAIL),
     (re.compile(_L + r"(\d{1,2})([-/])(\d{1,2})\2(\d{4})" + _R), "a-by", FAIL),
     (re.compile(_L + r"(\d{1,2})(\.)(\d{1,2})\.(\d{4})" + _R), "a-by", REVIEW),
-    (re.compile(_L + r"(\d{1,2})(/)(\d{1,2})/(\d{2})" + _R), "a-by", REVIEW),
+    (re.compile(_L + r"(?<!/)(\d{1,2})(/)(\d{1,2})/(\d{2})(?!/)" + _R), "a-by", REVIEW),
     (
         re.compile(_L + rf"(\d{{1,2}})([-. ]{{0,2}})({_MONTH})[-., ]{{0,2}}(\d{{4}})" + _R, re.I),
         "dmy",
@@ -310,6 +310,11 @@ _LABELLED_NAME = re.compile(
 )
 
 
+def _is_imaging_word(text: str) -> bool:
+    words = [w for w, _, _ in tokens(text)]
+    return any(w in VOCABULARY or w.endswith(("graphy", "scopy", "gram")) for w in words)
+
+
 def find_dates(text: str) -> Iterator[tuple[Hit, set[date]]]:
     """Dates written in free text, with every calendar date each could mean."""
     for pattern, order, severity in _DATES:
@@ -344,9 +349,9 @@ def find_patterns(text: str) -> Iterator[Hit]:
         for m in pattern.finditer(text):
             yield Hit(FAIL, "text-phone", "contains a telephone number", *m.span())
     for m in _TITLED.finditer(text):
-        word = _fold(m[3])
-        ambiguous = word in VOCABULARY or (m[1].isupper() and not m[2])
-        if ambiguous and word in VOCABULARY and not m[2]:
+        imaging = _is_imaging_word(m[3])
+        ambiguous = imaging or (m[1].isupper() and not m[2])
+        if imaging and not m[2]:
             continue  # "DR CHEST" is a radiograph and "MS LESION" a finding, not people
         severity = REVIEW if ambiguous else FAIL
         yield Hit(severity, "text-name", "contains a title followed by a name", *m.span())

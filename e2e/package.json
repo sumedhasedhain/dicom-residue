@@ -1,0 +1,13 @@
+{
+  "name": "dicom-residue-report-tests",
+  "private": true,
+  "description": "Browser tests of the HTML report. Development only; the tool itself needs no Node.",
+  "scripts": {
+    "test": "playwright test report.spec.mjs",
+    "screenshots": "playwright test screenshots.spec.mjs"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.10.0",
+    "@playwright/test": "^1.66.0"
+  }
+}

@@ -367,6 +367,19 @@ def test_a_file_cut_at_any_point_never_passes(tmp_path: Path) -> None:
     assert {f.file for f in result.findings} == set(range(len(cuts)))
 
 
+def test_a_damaged_file_is_checked_as_far_as_it_can_be_read(tmp_path: Path) -> None:
+    ds = clean_file(1, 1, 1)
+    del ds.StudyInstanceUID
+    ds.PatientName = "Quillfeather^Marta"
+    path = tmp_path / "1.dcm"
+    demo.save(ds, path)
+    path.write_bytes(path.read_bytes()[:-9])
+    assert {(f.where, f.severity) for f in scan(tmp_path).findings} == {
+        ("file", REVIEW),
+        ("PatientName", FAIL),
+    }
+
+
 @pytest.mark.parametrize("complete", [True, False])
 def test_compressed_pixel_data_must_be_closed(tmp_path: Path, complete: bool) -> None:
     ds = clean_file(1, 1, 1)

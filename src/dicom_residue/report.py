@@ -35,9 +35,13 @@ class Group:
 def group_findings(findings: Iterable[Finding]) -> list[Group]:
     groups: dict[tuple[str, str, str, str], Group] = {}
     for f in findings:
-        key = (f.severity, f.rule, sub(r"\[\d+\]", "[]", f.where), f.message)
+        key = (f.severity, f.rule, _any_item(f.where), f.message)
         groups.setdefault(key, Group(f, [])).findings.append(f)
     return sorted(groups.values(), key=lambda g: (g.first.severity != FAIL, -len(g.files)))
+
+
+def _any_item(where: str) -> str:
+    return sub(r"\[\d+\]", "[]", where)
 
 
 def verdict(result: Result) -> str:
@@ -173,17 +177,18 @@ _CSS = """
 *{box-sizing:border-box}
 body{margin:0;background:var(--light);color:var(--ink);font:16px/1.5 "Segoe UI",system-ui,sans-serif}
 main,header>div,footer{max-width:1080px;margin:0 auto;padding:0 20px}
-header{background:var(--paper);border-bottom:1px solid var(--line);padding:22px 0 18px}
+header{background:var(--paper);border-bottom:1px solid var(--line);padding:0 0 18px}
+header>div{padding-top:22px}
 h1{font-size:1.5rem;line-height:1.25;margin:2px 0 6px;max-width:34ch}
 h2{font-size:1.05rem;margin:30px 0 8px}
 p{margin:0 0 8px;max-width:75ch}
 .tool,.note{color:var(--soft);font-size:.875rem}
 .reveal{background:var(--fail);color:#fff;padding:8px 20px;margin:0;max-width:none;text-align:center}
-code,.film a,.film span{font-family:Consolas,ui-monospace,monospace}
+code,.film a,.film li>span{font-family:Consolas,ui-monospace,monospace}
 code{font-size:.9em;overflow-wrap:anywhere}
 .film{background:var(--film);list-style:none;margin:0;padding:12px;display:grid;gap:5px;
 grid-template-columns:repeat(auto-fill,minmax(46px,1fr));border-radius:3px}
-.film a,.film span{display:flex;flex-direction:column;align-items:center;justify-content:center;
+.film a,.film li>span{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;
 height:46px;background:var(--film-2);color:#aebabd;font-size:.75rem;text-decoration:none;line-height:1.2}
 .film b{font-size:1rem}
 .film .fail{background:#f4ded9;color:var(--fail)}
@@ -195,10 +200,12 @@ a{color:#1c4f7c}
 padding:12px 16px;margin:0 0 8px}
 .finding.fail{border-left-color:var(--fail)}
 .finding h3{font-size:1rem;margin:0;font-weight:600;overflow-wrap:anywhere}
-.finding p{margin:2px 0 0}
+.problem{margin-top:8px}
+.problem p{margin:0}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .sev{font-weight:700;color:var(--review)}
-.fail .sev{color:var(--fail)}
-summary{cursor:pointer;margin-top:6px;color:#1c4f7c}
+.problem.fail .sev{color:var(--fail)}
+summary{cursor:pointer;margin-top:2px;color:#1c4f7c}
 details ul{margin:6px 0 0;padding-left:20px;font-size:.9rem}
 details li{overflow-wrap:anywhere}
 li:target{background:#fff2c4}
@@ -238,7 +245,10 @@ def to_html(result: Result, reveal: bool = False) -> str:
     if not result.findings:
         body = "<p>None of the checks that ran found anything. Read the next section first.</p>"
     else:
-        body = "".join(_group_html(result, g, reveal) for g in groups)
+        panels: dict[str, list[Group]] = {}
+        for group in groups:  # sorted by severity, so the first group sets the panel's colour
+            panels.setdefault(_any_item(group.first.where), []).append(group)
+        body = "".join(_panel(result, members, reveal) for members in panels.values())
     options = ", ".join(sorted(result.options)) or "none"
     banner = (
         "<p class='reveal'>This report shows identifiers in full (--reveal). Protect it like the "
@@ -259,7 +269,7 @@ def to_html(result: Result, reveal: bool = False) -> str:
 <style>{_CSS}</style>
 </head>
 <body>
-{banner}<header><div>
+<header>{banner}<div>
 <p class="tool">dicom-residue {__version__}</p>
 <h1>{escape(verdict(result))}</h1>
 <p>{escape(_tally(result))}. {_n(result.elements, "element")} read. Options: {escape(options)}.</p>
@@ -278,8 +288,8 @@ def to_html(result: Result, reveal: bool = False) -> str:
 <footer>
 <p>{escape(DISCLAIMER)}</p>
 <p>Attribute rules: {escape(SOURCE["standard"])}, edition {escape(SOURCE["edition"])}, retrieved
-{escape(SOURCE["retrieved"])} from {escape(SOURCE["url"])}. The letter in brackets after an
-attribute is its action code. Text patterns are heuristics of this tool.</p>
+{escape(SOURCE["retrieved"])} from {escape(SOURCE["url"])}. The code in brackets after a
+finding is the action that the table requires. Text patterns are heuristics of this tool.</p>
 </footer>
 </body>
 </html>
@@ -291,14 +301,22 @@ def _frame(index: int, severity: str | None) -> str:
     if severity is None:
         return f"<li><span><b aria-hidden='true'>&middot;</b>{number}</span></li>"
     mark = "F" if severity == FAIL else "?"
-    label = f"File {number}: {severity}"
     return (
-        f"<li><a class='{severity}' href='#file-{number}' aria-label='{label}'>"
-        f"<b>{mark}</b>{number}</a></li>"
+        f"<li><a class='{severity}' href='#file-{number}'><b aria-hidden='true'>{mark}</b>"
+        f"<span class='vh'>File </span>{number}<span class='vh'> {severity}</span></a></li>"
     )
 
 
-def _group_html(result: Result, group: Group, reveal: bool) -> str:
+def _panel(result: Result, groups: list[Group], reveal: bool) -> str:
+    """Everything that was found in one attribute."""
+    where = escape(_any_item(groups[0].first.where))
+    return (
+        f"<section class='finding {groups[0].first.severity}'><h3><code>{where}</code></h3>"
+        f"{''.join(_problem(result, g, reveal) for g in groups)}</section>"
+    )
+
+
+def _problem(result: Result, group: Group, reveal: bool) -> str:
     f = group.first
     action = f" [{escape(f.action)}]" if f.action else ""
     items = []
@@ -311,8 +329,8 @@ def _group_html(result: Result, group: Group, reveal: bool) -> str:
     if rest > 0:
         items.append(f"<li>{rest} more; the JSON report lists all of them</li>")
     return (
-        f"<section class='finding {f.severity}'><h3><span class='sev'>{f.severity.capitalize()}"
-        f"</span> <code>{escape(f.where)}</code>{action}</h3><p>{escape(f.message)}</p>"
+        f"<div class='problem {f.severity}'><p><span class='sev'>{f.severity.capitalize()}</span> "
+        f"{escape(f.message)}{action}</p>"
         f"<details><summary>{_n(len(group.files), 'file')}</summary>"
-        f"<ul>{''.join(items)}</ul></details></section>"
+        f"<ul>{''.join(items)}</ul></details></div>"
     )

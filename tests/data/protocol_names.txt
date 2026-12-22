@@ -1,0 +1,175 @@
+AXIAL T2 FLAIR
+Ax T1 SE POST GAD
+SAG T1 MPRAGE 1mm iso
+Cor STIR Hip Bilateral
+t1_mprage_tra_p2_iso_0.9_ND
+t2_tse_dark-fluid_sag_p2
+ep2d_diff_b0_b500_b1000_TRACEW
+ep2d_diff_tra_ADC
+resolve_3scan_trace_tra_192_ADC
+gre_field_mapping_2mm
+ABCD_fMRI_task-rest_run-01
+BOLD_MOCO 2.4mm TR 800 TE 30
+SWI_Images
+Mag_Images
+Pha_Images
+mIP_Images(SW)
+TOF_3D_multi-slab
+TOF_3D_multi-slab_MIP_COR
+Perfusion_Weighted
+relCBF
+ASL 3D PLD 2025
+WATER: Ax LAVA-Flex Pre
+FAT: Ax LAVA-Flex Pre
+InPhase: AX DIXON
+OutPhase: AX DIXON
+AX DWI b=50,400,800
+3-plane loc SSFSE
+3 Plane Localizer
+Survey SHC
+sT2W_TSE_SENSE
+sDW_SSh SENSE
+B-FFE BH M2D
+T1W_3D_TFE CLEAR
+3D Brain VIEW FLAIR SHC
+VEN_BOLD_3mm
+Thorax 1.0 Br40 S3
+Thorax Lung 1.5 Bl57 3
+Abdomen Routine 5.0 B30f
+AbdomenPelvis 3.0 I30f 2
+CTA Head/Neck 0.75 Hv44
+CT Head W/O Contrast
+CT HEAD WO/W 5mm
+HeadSeq 4.8 H31s
+Head^HeadRoutine (Adult)
+Abdomen^01_AbdRoutine (Adult)
+Thorax^DE_PE_Lung_40_100kV
+Specials^RT_Planning
+CardiacCTA 0.6 Bv40 BestDiast 75 %
+Ca Score 3.0 Qr36
+Topogram 0.6 T20f
+Scout
+Patient Protocol
+Dose Report
+SmartPrep Series
+Timing Bolus
+PreMonitoring 10.0 B20f
+Monitoring 10.0 B20f
+Bone Plus 2.5mm
+STANDARD 1.25mm
+LUNG 1.25mm
+Recon 2: 1.25mm BONE
+Recon 3: ASIR 40%
+DELAYED 5MIN
+PORTAL VENOUS PHASE 70 SEC
+ARTERIAL PHASE 35s
+MPR Range[1]
+VRT Range[1]
+Coronal MPR 2x2
+Sagittal MPR 2x2
+MIP 10x5 AXIAL
+PET WB Uncorrected
+PET AC 3D WB
+CTAC 3.75 Thick
+Statscan WB
+[WB_CTAC] Body
+PET Corr 60 min p.i.
+Fused PET CT
+MAC OSEM 3i21s
+Whole Body FDG
+Tc-99m MDP Bone Scan
+I-123 MIBG 24 HR
+I-131 WB 72 HR
+NaF PET
+Ga-68 DOTATATE
+RAO 30
+LAO 45 CRAN 20
+Lt Hand PA
+Rt Wrist 3 views
+KNEE AP STANDING
+KNEE LAT LT
+DR CHEST PA
+DR ABDOMEN 2 VIEWS
+DR ANKLE LT
+DR SKULL LAT
+DR C-SPINE AP
+CR SHOULDER
+DX Pelvis 1 view
+MG R-CC
+L-MLO
+L CC Tomosynthesis Reconstruction
+Mammo Screening Bilateral
+Breast Tomo R-MLO
+Breast MRI W/WO CAD
+MS PROTOCOL BRAIN
+MS FOLLOW UP
+MS PLAQUE FLAIR
+MR ENTEROGRAPHY
+MR ANGIO COW
+MR CARDIAC STRESS
+MR PROSTATE MULTIPARAMETRIC
+MR SPECTROSCOPY TE 144
+OB 2nd Trimester
+US RENAL BILATERAL
+US DOPPLER CAROTID
+Echo TTE Complete
+IVUS LAD pullback 0.5 mm/s
+OCT Macula 512x128
+Fundus OD 50 deg
+SC Dose Info
+Key Images
+Screen Save
+Processed Images
+RAPID Summary
+RAPID TMAX [s]
+CBF Map
+Tmax > 6s
+AI Results: ICH
+Segmentation v2.1.4
+Radiomics Phase 25%
+Gated 0% - 90%
+4D CT Ave
+4D CT 50.0%
+SBRT Lung 4DCT
+RTSTRUCT_CTSim
+RT Dose Plan 1
+CBCT 1/2 fan
+kV CBCT Pelvis 125kVp 80mA
+Series 1001
+Series 5: 512x512 0.7x0.7x5.0
+SE 3 IM 45-120
+TR/TE/TI 9000/120/2500
+FOV 240 x 240 / 5 thk
+TE 14-28-42-56
+WL 40 WW 400
+WL -600 WW 1500
+100kV 250mAs 0.28s
+Qr40d/3 0.75 A3 VMI 55 keV
+SPP 70 keV
+Mono 40-190 keV
+80/20 blend
+Phase 1/10
+20/80/320 msec
+VIBE_DCE_t=1/60
+twist_dynamic_20_measurements
+T1rho_TSL_0/10/20/40/60
+MRCP 3D SPACE trig
+Rectum T2 obl 3/3 HR
+Fetal HASTE Brain Cor
+Pt: Prone Feet First
+Position: HFS
+Technologist notes removed
+Contrast: Omnipaque 350 100 mL
+Gadavist 7.5 mL
+Isovue-370
+Visipaque 320 @ 4 mL/s
+Dotarem 0.2 mL/kg
+Operator: Auto
+Name: Default
+Physician: Unspecified
+Exam 1 of 2
+Read 3/4 views
+Slice 12/14/16 only
+9/10/11 mm coil
+ACR Phantom T1
+Daily QA 21cm water phantom

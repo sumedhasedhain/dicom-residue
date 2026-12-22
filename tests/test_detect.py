@@ -77,6 +77,19 @@ def test_ordinary_protocol_text_is_quiet(text: str) -> None:
         assert hits == set()
 
 
+def test_false_positives_on_protocol_names() -> None:
+    """175 names written for this test, not collected from patients. See docs/evidence."""
+    path = Path(__file__).parent / "data" / "protocol_names.txt"
+    names = path.read_text("utf-8").splitlines()
+    assert len(names) == 175
+    flagged = {name: found(name) for name in names if found(name)}
+    # Three numbers with slashes can be a date; only a person can tell.
+    assert flagged == {
+        "Slice 12/14/16 only": {(REVIEW, "text-date")},
+        "9/10/11 mm coil": {(REVIEW, "text-date")},
+    }
+
+
 @pytest.mark.parametrize(
     "value",
     ["SUBJ-001", "ANON^PATIENT", "anonymous", "Removed", "0000", "Site 3 Subject 12", "XXX"],

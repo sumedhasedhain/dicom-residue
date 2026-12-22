@@ -68,6 +68,7 @@ class FileInfo:
     path: str
     status: str = "ok"  # ok, corrupt, not-dicom, skipped
     detail: str = ""
+    parsed: bool = False  # a damaged file can still be checked as far as it can be read
     study: str = ""
     patient: str = ""
     patient_name: str = ""
@@ -214,6 +215,7 @@ class _Scanner:
             info.status = "corrupt"
             info.detail = f"could not be read ({type(error).__name__}), so it was not checked"
             return
+        info.parsed = True
         if problem:
             info.status, info.detail = "corrupt", problem
         info.study = _text(ds, "StudyInstanceUID")
@@ -278,11 +280,11 @@ class _Scanner:
     def _check(self, index: int, path: Path) -> None:
         self.current = index
         info = self.result.files[index]
-        self.study_terms = self._study(info) if info.status == "ok" or info.study else Terms()
+        self.study_terms = self._study(info) if info.parsed else Terms()
         self._check_path(info)
         if info.status != "ok":
             self._add(REVIEW, "not-checked", "file", info.detail)
-        if info.status in ("not-dicom", "skipped") or (info.status == "corrupt" and not info.study):
+        if not info.parsed:
             return
         try:
             ds = self._read(path)
@@ -382,7 +384,7 @@ class _Scanner:
                 FAIL,
                 "annex-e",
                 e.where,
-                "must be removed (action X), but has a value",
+                "must be removed, but has a value",
                 action,
                 value,
             )
@@ -792,9 +794,9 @@ def _truncated(ds: pydicom.FileDataset, path: Path) -> str:
             handle.seek(-8, os.SEEK_END)
             tail = handle.read(8)
         if tail not in (b"\xfe\xff\xdd\xe0\0\0\0\0", b"\xff\xfe\xe0\xdd\0\0\0\0"):
-            return "the last element is not closed; the file is truncated"
+            return "the last element is not closed; the file is truncated and was checked only up to there"
     if end > size:
-        return "the file ends in the middle of a value; it is truncated"
+        return "the file ends in the middle of a value; it is truncated and was checked only up to there"
     if end < size:
         return "bytes after the last readable element were not checked; the file may be damaged"
     return ""
