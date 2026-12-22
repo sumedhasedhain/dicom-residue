@@ -94,7 +94,7 @@ The HTML report is one file without scripts or external requests.
   telephone numbers, e-mail addresses, labelled and long record numbers, titles followed by a name.
 - Names that survived in one file, searched in the text and paths of the whole study.
 - File meta information and the 128-byte preamble, including a stale Media Storage SOP Instance UID.
-- File and folder names.
+- File and folder names, including a UID in the name that is not a UID of the file.
 - Contradictions between files: one study with two patient IDs, names, birth dates or study dates; an
   acquisition date that does not fit the study date.
 - A **risk flag** for burned-in text, from Burned In Annotation, the modality and the secondary capture
@@ -122,7 +122,8 @@ Measured on synthetic data only; [details and limits](docs/evidence/false-positi
   PS3.15 or anything else.
 - It cannot see text or faces in pixels, and does not read encapsulated PDFs or archives.
 - A name in free text is found only if it follows a title or label, survived in another attribute of
-  the study, or is in the `--known` list. "Discussed with Tobias" is missed otherwise.
+  the study, or is in the `--known` list. "Discussed with Tobias" and a folder called `SMITH_JOHN` are
+  missed otherwise. The report counts paths with words it does not know.
 - A replaced date looks like a real one. Without originals, a uniform but wrong shift is invisible.
 - Codes with Z or D allow dummy values, so unfamiliar pseudonyms are reported for review until you
   describe them with `--allow`.

@@ -257,7 +257,7 @@ _MONTH = r"(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*"
 _L = r"(?<![\w.])"  # not inside a word, a number or a UID
 _R = r"(?![\w]|\.\d)"
 
-UID_TEXT = re.compile(r"(?<![\w.])[0-2](?:\.\d+){4,}(?!\w|\.\d)")
+UID_TEXT = re.compile(r"(?<![A-Za-z\d.])[0-2](?:\.\d+){4,}(?![A-Za-z\d]|\.\d)")
 
 _EMAIL = re.compile(r"[\w.+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63})+")
 _DATES = [
@@ -317,6 +317,7 @@ def _is_imaging_word(text: str) -> bool:
 
 def find_dates(text: str) -> Iterator[tuple[Hit, set[date]]]:
     """Dates written in free text, with every calendar date each could mean."""
+    text = text.replace("_", " ")  # separates words in file names; same length
     for pattern, order, severity in _DATES:
         for m in pattern.finditer(text):
             if order == "y-md":
@@ -338,6 +339,7 @@ def find_dates(text: str) -> Iterator[tuple[Hit, set[date]]]:
 
 def find_patterns(text: str) -> Iterator[Hit]:
     """Contact details, labelled ids and titled names, strongest evidence first."""
+    text = text.replace("_", " ")
     for m in _EMAIL.finditer(text):
         yield Hit(FAIL, "text-email", "contains an e-mail address", *m.span())
     for m in _LABELLED_ID.finditer(text):

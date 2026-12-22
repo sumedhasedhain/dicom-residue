@@ -38,6 +38,8 @@ def found(text: str) -> set[tuple[str, str]]:
         ("acc no 7781234", FAIL, "text-id"),
         ("078-05-1120", FAIL, "text-id"),
         ("ref H4821093", REVIEW, "text-id"),
+        ("CT_48210937_1.dcm", REVIEW, "text-id"),
+        ("x_2023-04-05_ct", FAIL, "text-date"),
     ],
 )
 def test_patterns_are_found(text: str, severity: str, rule: str) -> None:

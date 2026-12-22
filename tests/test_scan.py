@@ -252,6 +252,15 @@ def test_preamble_is_searched(scan_one: ScanOne) -> None:
     assert [(f.where, f.rule) for f in found] == [("128-byte preamble", "known-identifier")]
 
 
+def test_original_uid_in_a_file_name(scan_one: ScanOne) -> None:
+    ds = clean_file(1, 1, 1)
+    assert scan_one(ds, name=f"{ds.StudyInstanceUID}/CT_{ds.SOPInstanceUID}.dcm") == []
+    found = scan_one(ds, name="CT_1.2.826.0.1.99999.5.2.dcm")
+    assert [(f.rule, f.where, f.value) for f in found] == [
+        ("stale-uid", "file path", "1.2.826.0.1.99999.5.2")
+    ]
+
+
 def test_elements_after_pixel_data_are_checked(scan_one: ScanOne) -> None:
     ds = clean_file(1, 1, 1)
     ds.add_new(0xFFFAFFFA, "SQ", [Dataset()])

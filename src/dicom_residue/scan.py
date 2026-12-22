@@ -303,6 +303,7 @@ class _Scanner:
             self._add(REVIEW, "not-checked", "file", info.detail)
             return
         self._check_binary(ds.preamble or b"", "128-byte preamble")
+        self._check_path_uids(info, ds)
         self._check_markers(ds)
 
     def _finding(
@@ -640,6 +641,21 @@ class _Scanner:
 
     def _check_path(self, info: FileInfo) -> None:
         self._check_text(info.path, "file path", [self.known, self.study_terms], True, True)
+
+    def _check_path_uids(self, info: FileInfo, ds: Dataset) -> None:
+        """A tool that replaces UIDs but copies file names leaves the original UID in the path."""
+        keywords = ("StudyInstanceUID", "SeriesInstanceUID", "SOPInstanceUID")
+        own = {_text(ds, keyword) for keyword in keywords}
+        for m in detect.UID_TEXT.finditer(info.path):
+            if m[0] not in own | self.known.uids and "retain-uids" not in self.options:
+                self._add(
+                    REVIEW,
+                    "stale-uid",
+                    "file path",
+                    "contains a UID that is not the study, series or instance UID in the file; it may be the original",
+                    "",
+                    m[0],
+                )
 
     # -------------------------------------------------------------- across files
 
