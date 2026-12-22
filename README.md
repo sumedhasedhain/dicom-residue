@@ -120,7 +120,9 @@ Upper and lower case, accents and leading zeros make no difference.
 | uid | Exactly |
 
 In binary values it reads ASCII, UTF-8 and UTF-16, and looks for names outside ASCII in 19 character
-sets. It does not find spelling mistakes, other transliterations (`Quilfeather`, `Yamada` for `山田`),
+sets. Chance matches limit this: such a name must take 5 bytes or more, so `王明` in GB18030 is missed,
+and where text is mixed with other bytes, a name needs 5 or more letters or readable text around it, and
+one-word matches of a given name are left out. It does not find spelling mistakes, other transliterations (`Quilfeather`, `Yamada` for `山田`),
 compressed or encrypted data, words in a compound (`Quillfeathers`), or text in pixels.
 
 [How it works](docs/architecture.md) explains the rules, and which of them are heuristics.

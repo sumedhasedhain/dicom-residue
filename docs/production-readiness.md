@@ -17,6 +17,7 @@ Version 0.1.0 is usable as one check among several before a release. It is not e
 
 - It has never been run on real patient data by its author. All measurements use synthetic files.
 - Names in free text without a title, a label or a known list are missed. How often is unknown.
+- Nobody outside the project has reviewed the code; the review above was part of making it.
 - Private sequences in implicit VR arrive as raw bytes. They are searched as text, not walked.
 - In binary values that are not text throughout, only strong matches are reported, because random bytes
   contain short names and ambiguous dates by chance.

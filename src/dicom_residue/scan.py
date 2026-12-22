@@ -358,6 +358,10 @@ class _Scanner:
             self._check_uids(e, action)
         elif e.vr in DATE_VRS | {"AS"}:
             for value in _strings(e.value):
+                if e.vr in ("DA", "DT") and detect.parse_da(value) in self.known.dates:
+                    message = "holds a date from the --known list"
+                    self._add(FAIL, "known-identifier", e.where, message, action, value)
+                    continue
                 self._check_text(value, e.where, [self.known], False)
                 if e.vr != "AS" and not DATE_CHARACTERS.fullmatch(value) and action in ("", *"KC"):
                     self._add(REVIEW, "malformed", e.where, "is not a date or time", action, value)
@@ -447,18 +451,24 @@ class _Scanner:
         """
         if depth > MAX_DEPTH:
             return True
-        for item in items:
-            for element in item:
-                e = Element(int(element.tag), str(element.VR), element.value, "")
-                if isinstance(e.value, Sequence):
-                    if self._has_content(e.value, depth + 1):
-                        return True
-                elif not (
-                    e.vr in ("UI", "CS")
-                    or _is_empty(e)
-                    or all(self._is_dummy(e, v) for v in _strings(e.value) or [_joined(e.value)])
-                ):
+        try:
+            elements = [
+                Element(int(element.tag), str(element.VR), element.value, "")
+                for item in items
+                for element in item
+            ]
+        except Exception:  # the element walk reports what cannot be decoded
+            return True
+        for e in elements:
+            if isinstance(e.value, Sequence):
+                if self._has_content(e.value, depth + 1):
                     return True
+            elif not (
+                e.vr in ("UI", "CS")
+                or _is_empty(e)
+                or all(self._is_dummy(e, v) for v in _strings(e.value) or [_joined(e.value)])
+            ):
+                return True
         return False
 
     def _check_name(self, e: Element, value: str, action: str) -> None:
@@ -597,7 +607,11 @@ class _Scanner:
             if not any(taken[hit.start : hit.end]):
                 taken[hit.start : hit.end] = b"\1" * (hit.end - hit.start)
                 self._add(hit.severity, hit.rule, where, hit.message, "", text[hit.start : hit.end])
-        if self.known.needles and not hits and not text.isascii():
+        if (
+            self.known.needles
+            and not text.isascii()
+            and all(h.rule != "known-identifier" for h in hits)
+        ):
             # Text in a character set that the file does not declare is read as Latin-1.
             with contextlib.suppress(UnicodeEncodeError):
                 self._check_bytes(text.encode("latin-1"), where)
@@ -612,7 +626,7 @@ class _Scanner:
         before = len(self.result.findings)
         # UTF-16 has a NUL beside each Latin letter; any other NUL separates two fields.
         joined = re.sub(
-            rb"[\x20-\x7e\xa0-\xff](?:\0[\x20-\x7e\xa0-\xff]){3,}",
+            rb"[\x20-\x7e\xa0-\xff](?:\0[\x20-\x7e\xa0-\xff]){2,}",
             lambda m: m[0].replace(b"\0", b""),
             data,
         ).replace(b"\0", b"\n")
@@ -623,7 +637,8 @@ class _Scanner:
         # Random bytes contain short surnames and things like a@b.c by chance. So unless the whole
         # value is text, a match counts only if it is strong and either long or among plain words.
         whole = re.sub(r"[\t\n\f\r]", "", text).isprintable()
-        for run in re.findall(r"[^\x00-\x1f\x7f-\x9f]{4,}", text):
+        shortest = 2 if whole else 4
+        for run in re.findall(rf"[^\x00-\x1f\x7f-\x9f]{{{shortest},}}", text):
             plain = len(re.findall(r"[A-Za-z0-9 ]", run)) >= 0.7 * len(run) and len(run) >= 8
             start = len(self.result.findings)
             self._check_text(run, where, [self.known, self.study_terms], whole or plain)

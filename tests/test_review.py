@@ -472,3 +472,56 @@ def test_known_name_in_text_of_an_undeclared_character_set(tmp_path: Path) -> No
 
 def test_digits_in_a_known_name_are_not_a_term_of_their_own(tmp_path: Path) -> None:
     assert list(known(tmp_path, "name,Quill 2000^Marta").find("TR 2000")) == []
+
+
+# ------------------------------------------------------------------ found while checking the fixes
+
+
+@pytest.mark.parametrize(
+    "value", ["1961092310", "19610923101560", "19610923", "19610923101500.123456+0100"]
+)
+def test_known_date_in_every_date_time_form(scan_one: ScanOne, tmp_path: Path, value: str) -> None:
+    ds = clean_file(1, 1, 1)
+    ds.AcquisitionDateTime = ""
+    ds["AcquisitionDateTime"]._value = value
+    found = scan_one(ds, "retain-full-dates", known=known(tmp_path, *MARTA))
+    assert [(f.rule, f.severity) for f in found] == [("known-identifier", FAIL)]
+
+
+def test_damaged_element_in_a_sequence_does_not_hide_later_ones(tmp_path: Path) -> None:
+    ds = clean_file(1, 1, 1)
+    item = Dataset()
+    item.add_new(0x0040A30A, "US", 7)
+    ds.ContentSequence = [item]
+    ds.add_new(0x40004000, "LT", "Quillfeather")  # Text Comments, after the sequence
+    path = tmp_path / "export" / "1.dcm"
+    demo.save(ds, path)
+    data = path.read_bytes()
+    assert data.count(b"\x40\x00\x0a\xa3US") == 1
+    # Two bytes cannot be a 64-bit number, so decoding this element fails.
+    path.write_bytes(data.replace(b"\x40\x00\x0a\xa3US", b"\x40\x00\x0a\xa3FD"))
+    where = {(f.where, f.severity) for f in scan(tmp_path / "export").findings}
+    assert ("TextComments", FAIL) in where
+    assert ("ContentSequence", REVIEW) in where
+
+
+def test_another_match_does_not_hide_an_undeclared_character_set(tmp_path: Path) -> None:
+    ds = clean_file(1, 1, 1)
+    del ds.SpecificCharacterSet
+    ds.StudyDescription = "2023-04-05 " + "Z" * 13
+    path = tmp_path / "export" / "1.dcm"
+    demo.save(ds, path)
+    name = "\u0418\u0432\u0430\u043d\u043e\u0432"
+    path.write_bytes(path.read_bytes().replace(b"Z" * 13, name.encode() + b" "))
+    terms = known(tmp_path, f"name,{name}^\u041f\u0451\u0442\u0440")
+    found = scan(tmp_path / "export", frozenset({"clean-descriptors"}), known=terms).findings
+    assert {f.rule for f in found} == {"text-date", "known-identifier"}
+
+
+@pytest.mark.parametrize("data", [b"Lee\0Kim\0", b"\0L\0e\0e\0 \0K\0i\0m", b"L\0e\0e\0"])
+def test_short_names_in_values_that_are_all_text(
+    scan_one: ScanOne, tmp_path: Path, data: bytes
+) -> None:
+    ds = clean_file(1, 1, 1)
+    ds.add_new(0x00189999, "UN", data + b"\0" * (len(data) % 2))
+    assert has(scan_one(ds, known=known(tmp_path, "name,Lee^Kim")), "known-identifier", FAIL)
