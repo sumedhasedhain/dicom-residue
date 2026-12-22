@@ -1,0 +1,103 @@
+CT KOPF NATIV
+Schädel nativ 5.0 H31s
+IRM genou droit sag DP FS
+Rx thorax face
+RM columna lumbar T2 sag
+TC addome senza mdc
+Knie links PDw TSE cor
+t2_tse_dixon_cor_320_p2
+t1_vibe_fs_tra_bh_dyn 30s
+ep2d_diff_b50_400_800_tra_p2
+ep2d_bold_moco_TR2000_TE30
+ADC (10^-6 mm2/s)
+SWI_MIP 8 slabs
+TOF_3D_multi-slab 0.6 iso
+FLAIR 3D sag 1.0x1.0x1.0
+Perfusion 60 phases 1.5 s
+CTA carotids 0.75 Bv40 Q3
+Cardiac 70-80% BestDiast
+CaScore 3.0 Qr36 130 kV
+Lung 1.0 Bl57 2 iMAR
+Thorax/Abd PV 70 s 3.0 Br40
+Liver 3 phase 35/70/180
+Angio run-off 120 cc
+Topogram 0.6 T20f
+Scout AP/LAT
+Dose Report
+Patient Protocol
+Smart Prep Series
+Recon 2: 1.25 STD
+RECON 3 LUNG 0.625
+MPR cor 3 mm 50/350
+MIP 10/2 sag
+3D VRT bone
+PET AC 3i24s 4.0
+FDG WB 90 min p.i.
+Ga-68 DOTATATE early 10 min
+SPECT/CT bone 3h
+NM MAG3 renogram 20 min
+MAMMO R CC
+L MLO TOMO 1 mm
+US thyroid long left
+US renal bilat
+Echo PLAX zoom
+OB 2nd trimester
+CR hand PA 100 cm SID
+DX knee standing 180 cm
+DR skull lat
+DR pelvis AP
+MR Prostate PI-RADS 2.1
+MS follow-up brain
+MS protocol 3T + Gd
+Mr brain w/wo
+FA map 64 directions b=1000
+DTI 32 dir b0 b1000 b2000
+MRCP radial 40 mm slab
+HASTE thick slab 50 mm
+T1 GRE in/opp phase
+Dynamic pre 25s 60s 120s
+SMART mA 100-400
+Noise index 12.5
+Zoom 1.5 matrix 256/256
+Coil: Head/Neck 64
+Position: HFS
+Operator: tech
+Name: localizer
+Patient: prone
+Patient: head first
+Physician: none
+Series 1/3
+Series 2 of 12
+Set 1-2-3
+Loc 10-20-30
+TE 10 20 30 40 50 60
+b 0 500 1000 1500
+B 0 50 100 200 800
+TI 50-400-1100-2500
+kVp 80/140
+100 ms delay
+120 kV 200 mAs 5 mm
+1.5 T Aera
+3T Skyra fit
+v 4.7.12 build 3
+SW 11.0.2
+Kernel B30f 512 512
+FoV 350x262
+Thin 0.5 / 0.3
+Delayed 5 min 10 min
+Oct angiography macula 6x6
+OCT 12 mm 2022
+March fracture foot AP
+May-Thurner CTV
+Baker cyst knee US
+Down syndrome screening
+Dr. recon 2
+Post Op Day 3
+Hip Dunn 45
+Knee Rosenberg view
+C-spine swimmers
+Wrist scaphoid 4 views
+Study 12345
+Protocol 6.12
+Abdomen 3 Phasen
+Handgelenk rechts dv

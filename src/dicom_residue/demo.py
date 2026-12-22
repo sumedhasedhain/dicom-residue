@@ -92,6 +92,7 @@ def write_clean(root: Path) -> None:
                 # Dummies that Z and D allow.
                 ds.ContentDate, ds.ContentTime = "19000101", "000000"
                 ds.ContentCreatorName = "Anonymous"
+                ds.file_meta.SourceApplicationEntityTitle = "DEIDENT"
                 save(ds, root / f"SUBJ-{patient:03d}" / f"study_{study}" / f"IM{instance:04d}.dcm")
     for instance in (1, 2):
         ds = clean_file(4, 1, instance, UltrasoundImageStorage)

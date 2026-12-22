@@ -7,148 +7,149 @@ $ dicom-residue demo/leaky --known demo/leaky-known.csv
 
 FAIL   (0029,1010) [X]
        private element, must be removed; creator not in Table E.3.10-1
-       value: 4••• (23 characters)
-       3 files: #16 SUBJ-002/IM0001.dcm, #17 SUBJ-002/IM0002.dcm, #18 SUBJ-002/IM0003.dcm
+       value: 42 bytes of binary data
+       3 files: #16 folder-3/file-16, #17 folder-3/file-17, #18 folder-3/file-18
 FAIL   (0029,1010)
        contains a full name from the --known list
-       value: Q••• (18 characters)
-       3 files: #16 SUBJ-002/IM0001.dcm, #17 SUBJ-002/IM0002.dcm, #18 SUBJ-002/IM0003.dcm
+       value: ••• (18 characters)
+       3 files: #16 folder-3/file-16, #17 folder-3/file-17, #18 folder-3/file-18
 FAIL   (0029,1011) [X]
        private element, must be removed; creator not in Table E.3.10-1
-       value: M••• (12 characters)
-       3 files: #16 SUBJ-002/IM0001.dcm, #17 SUBJ-002/IM0002.dcm, #18 SUBJ-002/IM0003.dcm
+       value: ••• (12 characters)
+       3 files: #16 folder-3/file-16, #17 folder-3/file-17, #18 folder-3/file-18
 FAIL   (0029,1011)
        contains an identifier from the --known list
-       value: 4••• (8 characters)
-       3 files: #16 SUBJ-002/IM0001.dcm, #17 SUBJ-002/IM0002.dcm, #18 SUBJ-002/IM0003.dcm
+       value: ••• (8 characters)
+       3 files: #16 folder-3/file-16, #17 folder-3/file-17, #18 folder-3/file-18
 FAIL   file path
        contains a full name from the --known list
-       value: Q••• (18 characters)
-       2 files: #2 ##################/IM0005.dcm, #3 ##################/IM0006.dcm
+       value: ••• (18 characters)
+       2 files: #2 folder-1/file-2, #3 folder-1/file-3
 FAIL   StudyDescription [X]
        must be removed, but has a value
-       value: C••• (39 characters)
-       2 files: #6 SUBJ-001/IM0003.dcm, #7 SUBJ-001/IM0004.dcm
+       value: ••• (39 characters)
+       2 files: #6 folder-2/file-6, #7 folder-2/file-7
 FAIL   StudyDescription
        contains a title followed by a name
-       value: D••• (9 characters)
-       2 files: #6 SUBJ-001/IM0003.dcm, #7 SUBJ-001/IM0004.dcm
+       value: ••• (9 characters)
+       2 files: #6 folder-2/file-6, #7 folder-2/file-7
 FAIL   ImageComments [X]
        must be removed, but has a value
-       value: C••• (37 characters)
-       2 files: #6 SUBJ-001/IM0003.dcm, #7 SUBJ-001/IM0004.dcm
+       value: ••• (37 characters)
+       2 files: #6 folder-2/file-6, #7 folder-2/file-7
 FAIL   ImageComments
        contains text that reads as a calendar date
-       value: 0••• (10 characters)
-       2 files: #6 SUBJ-001/IM0003.dcm, #7 SUBJ-001/IM0004.dcm
+       value: ••• (10 characters)
+       2 files: #6 folder-2/file-6, #7 folder-2/file-7
 FAIL   ImageComments
        contains a telephone number
-       value: 5••• (12 characters)
-       2 files: #6 SUBJ-001/IM0003.dcm, #7 SUBJ-001/IM0004.dcm
+       value: ••• (12 characters)
+       2 files: #6 folder-2/file-6, #7 folder-2/file-7
 FAIL   OriginalAttributesSequence [X]
        must be removed, but has a value
-       1 file: #2 ##################/IM0005.dcm
+       1 file: #2 folder-1/file-2
 FAIL   OriginalAttributesSequence[1].ModifiedAttributesSequence [X]
        must be removed, but has a value
-       1 file: #2 ##################/IM0005.dcm
+       1 file: #2 folder-1/file-2
 FAIL   OriginalAttributesSequence[1].ModifiedAttributesSequence[1].PatientName [Z]
        must be emptied or replaced, but looks like a person's name
-       value: Q••• (18 characters)
-       1 file: #2 ##################/IM0005.dcm
+       value: ••• (18 characters)
+       1 file: #2 folder-1/file-2
 FAIL   OriginalAttributesSequence[1].ModifiedAttributesSequence[1].PatientName
        contains a full name from the --known list
-       value: Q••• (18 characters)
-       1 file: #2 ##################/IM0005.dcm
+       value: ••• (18 characters)
+       1 file: #2 folder-1/file-2
 FAIL   OriginalAttributesSequence[1].ModifiedAttributesSequence[1].PatientID
        contains an identifier from the --known list
-       value: 4••• (8 characters)
-       1 file: #2 ##################/IM0005.dcm
+       value: ••• (8 characters)
+       1 file: #2 folder-1/file-2
 FAIL   ReferencedImageSequence[1].ReferencedSOPInstanceUID [U]
        holds an original UID from the --known list
-       value: 1••• (35 characters)
-       1 file: #3 ##################/IM0006.dcm
+       value: ••• (35 characters)
+       1 file: #3 folder-1/file-3
 FAIL   ReferringPhysicianName [Z]
        must be emptied or replaced, but looks like a person's name
-       value: O••• (12 characters)
-       1 file: #9 SUBJ-001/IM0006.dcm
+       value: ••• (12 characters)
+       1 file: #9 folder-2/file-9
 FAIL   DerivationDescription [X]
        must be removed, but has a value
-       value: R••• (21 characters)
-       1 file: #9 SUBJ-001/IM0006.dcm
+       value: ••• (21 characters)
+       1 file: #9 folder-2/file-9
 FAIL   DerivationDescription
        contains a family name found in this study
-       value: O••• (5 characters)
-       1 file: #9 SUBJ-001/IM0006.dcm
+       value: ••• (5 characters)
+       1 file: #9 folder-2/file-9
 FAIL   PatientName [Z]
        must be emptied or replaced, but looks like a person's name
-       value: Q••• (18 characters)
-       1 file: #10 SUBJ-001/IM0007.dcm
+       value: ••• (18 characters)
+       1 file: #10 folder-2/file-10
 FAIL   PatientName
        contains a full name from the --known list
-       value: Q••• (18 characters)
-       1 file: #10 SUBJ-001/IM0007.dcm
+       value: ••• (18 characters)
+       1 file: #10 folder-2/file-10
 FAIL   PatientID
        contains an identifier from the --known list
-       value: 4••• (8 characters)
-       1 file: #10 SUBJ-001/IM0007.dcm
-FAIL   PatientBirthDate [Z]
-       holds a date from the --known list
-       value: 1••• (8 characters)
-       1 file: #10 SUBJ-001/IM0007.dcm
+       value: ••• (8 characters)
+       1 file: #10 folder-2/file-10
+FAIL   PatientBirthDate
+       contains a date from the --known list
+       value: ••• (8 characters)
+       1 file: #10 folder-2/file-10
 FAIL   file meta: MediaStorageSOPInstanceUID [U]
        differs from SOPInstanceUID in the data set, which it must equal (PS3.10 7.1); it is probably the original
-       value: 1••• (35 characters)
-       1 file: #12 SUBJ-001/IM0009.dcm
+       value: ••• (35 characters)
+       1 file: #12 folder-2/file-12
 FAIL   file meta: MediaStorageSOPInstanceUID [U]
        holds an original UID from the --known list
-       value: 1••• (35 characters)
-       1 file: #12 SUBJ-001/IM0009.dcm
+       value: ••• (35 characters)
+       1 file: #12 folder-2/file-12
 FAIL   StudyInstanceUID [U]
        holds an original UID from the --known list
-       value: 1••• (30 characters)
-       1 file: #20 SUBJ-003/IM0001.dcm
+       value: ••• (30 characters)
+       1 file: #20 folder-4/file-20
 FAIL   PatientID
        one study has more than one PatientID
-       value: 4••• (8 characters)
-       1 file: #10 SUBJ-001/IM0007.dcm
+       value: ••• (8 characters)
+       1 file: #10 folder-2/file-10
 FAIL   PatientName
        one study has more than one PatientName
-       value: Q••• (18 characters)
-       1 file: #10 SUBJ-001/IM0007.dcm
+       value: ••• (18 characters)
+       1 file: #10 folder-2/file-10
 REVIEW file
        no DICM marker at byte 128, so it was not checked
-       1 file: #1 export_•••.txt
+       1 file: #1 file-1
 REVIEW OriginalAttributesSequence[1].ModifiedAttributesSequence[1].PatientID [Z/D]
        must be emptied or replaced; confirm that this value is a dummy
-       value: 4••• (8 characters)
-       1 file: #2 ##################/IM0005.dcm
+       value: ••• (8 characters)
+       1 file: #2 folder-1/file-2
 REVIEW StudyDate [Z]
        must be emptied or replaced; confirm that this date or time is a dummy
-       value: 2••• (8 characters)
-       1 file: #10 SUBJ-001/IM0007.dcm
+       value: ••• (8 characters)
+       1 file: #10 folder-2/file-10
 REVIEW PatientID [Z/D]
        must be emptied or replaced; confirm that this value is a dummy
-       value: 4••• (8 characters)
-       1 file: #10 SUBJ-001/IM0007.dcm
+       value: ••• (8 characters)
+       1 file: #10 folder-2/file-10
 REVIEW PatientBirthDate [Z]
        must be emptied or replaced; confirm that this date or time is a dummy
-       value: 1••• (8 characters)
-       1 file: #10 SUBJ-001/IM0007.dcm
+       value: ••• (8 characters)
+       1 file: #10 folder-2/file-10
 REVIEW file meta: SourceApplicationEntityTitle
        file meta information must be replaced (E.1.1); confirm that it names the de-identifying application
-       value: C••• (8 characters)
-       1 file: #12 SUBJ-001/IM0009.dcm
+       value: ••• (8 characters)
+       1 file: #12 folder-2/file-12
 REVIEW PixelData
        secondary capture without BurnedInAnnotation: text may be burned in. Risk flag only; pixels were not analysed
-       1 file: #20 SUBJ-003/IM0001.dcm
+       1 file: #20 folder-4/file-20
 REVIEW file
        the file ends in the middle of a value; it is truncated and was checked only up to there
-       1 file: #21 SUBJ-003/IM0002.dcm
+       1 file: #21 folder-4/file-21
 
 Not decided by this scan:
+  - 98 UIDs that only a complete --known list could prove were replaced
   - 20 images whose pixels were not looked at
   - 38 values accepted as dummies or pseudonyms
-  - 3 file paths with words the tool does not know; read them yourself
+  - 3 file paths with words that could be names; read them with --reveal
 
 42 fail, 8 review. Identifiers or forbidden attributes remain in 11 files.
 No findings does not mean that the files are anonymous. This is not a statement of compliance with HIPAA, GDPR, DICOM PS3.15 or any other rule.

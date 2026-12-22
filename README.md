@@ -40,8 +40,9 @@ dicom-residue EXPORT_FOLDER [--known CSV] [--option NAME]... [--allow REGEX]
                             [--json FILE] [--html FILE] [--reveal]
 ```
 
-**`--known CSV`** is the strongest check. Give it the original identifiers and it reports every
-place where one reappears. Without it, nobody can tell a replaced UID from an original one.
+**`--known CSV`** is the strongest check. Give it the original identifiers and it searches for them in
+text, dates, UIDs, paths, file meta information and binary values, whatever options are given.
+Without it, nobody can tell a replaced UID from an original one.
 
 ```
 kind,value
@@ -53,21 +54,25 @@ uid,1.2.826.0.1.99999.5.20230405.1
 
 **`--option NAME`** says which Annex E options the de-identification used, for example
 `retain-modified-dates` or `clean-descriptors`. Without options the strict Basic Profile applies.
-An option allows the attribute to be present; its content is still searched. Options that a file
+An option allows the attribute to be present; its content is still searched, and a value from the
+`--known` list is a finding even in an attribute that may stay. Options that a file
 claims for itself are ignored on purpose. `--help` lists all ten.
 
 **`--allow REGEX`** describes your own pseudonyms, for example `--allow "TRIAL-\d{8}"`.
-Values like `SUBJ-001` or `ANONYMIZED` are recognised without it.
+Values like `SUBJ-001` or `ANONYMIZED` are recognised without it. A person name is accepted only if
+it consists of [listed stand-in words](docs/architecture.md#person-names) and at most five digits, or
+matches your expression. Every other name is a finding.
 
-**`--reveal`** prints values in full. By default every output masks values to their first character
-and length. In file paths it shows only imaging vocabulary and numbers below 1000.
+**`--reveal`** prints values and paths in full. By default every output shows only the length of a
+value, and a label such as `folder-2/file-7` in place of a path. File 7 has the same number in every
+report of an unchanged folder, so run the scan again with `--reveal` to see which file it is.
 
 | Exit code | Meaning |
 | --- | --- |
 | 0 | no findings |
 | 1 | at least one **fail**: an identifier, or an attribute that must not be there |
 | 2 | the scan could not run |
-| 3 | only **review** findings: a person has to decide, or a file could not be read |
+| 3 | only **review** findings: a person has to decide, or something could not be read or was not examined |
 
 A finished scan looks like this (complete output for the
 [leaky](docs/evidence/leaky-export.txt) and the [clean](docs/evidence/clean-export.txt) demo):
@@ -75,8 +80,8 @@ A finished scan looks like this (complete output for the
 ```
 FAIL   ReferencedImageSequence[1].ReferencedSOPInstanceUID [U]
        holds an original UID from the --known list
-       value: 1••• (35 characters)
-       1 file: #3 ##################/IM0006.dcm
+       value: ••• (35 characters)
+       1 file: #3 folder-1/file-3
 ```
 
 The HTML report is one file without scripts or external requests.
@@ -100,7 +105,23 @@ The HTML report is one file without scripts or external requests.
 - A **risk flag** for burned-in text, from Burned In Annotation, the modality and the secondary capture
   SOP classes. The pixels are not analysed and there is no OCR.
 
-Truncated, corrupt and non-DICOM files are listed as findings, so they never count as clean.
+Truncated, corrupt and non-DICOM files, values over 8 MB, and compressed files that unpack to more
+than 256 MB are reported as not checked or not examined. A scan with any of them never exits with 0.
+
+### What `--known` matches
+
+Upper and lower case, accents and leading zeros make no difference.
+
+| Kind | Found as |
+| --- | --- |
+| name | Full name in either order, with any separator or none; family name; family name with an initial; given name (review). `Müller` also as `Mueller`, `van der Berg` as `VANDERBERG`. Chinese, Japanese, Korean and Thai names also inside running text |
+| id | With other separators or none, such as `482-10-937`, if it has 6 or more characters; shorter ids only as written. As a part of a UID, or at the start of one |
+| date | Year first, day first or month first; month names in seven languages; `19610923143000`; `1961年9月23日`; as a part of a UID. With a two-digit year (`23-09-61`, `230961`, `23SEP61`) for review |
+| uid | Exactly |
+
+In binary values it reads ASCII, UTF-8 and UTF-16, and looks for names outside ASCII in 19 character
+sets. It does not find spelling mistakes, other transliterations (`Quilfeather`, `Yamada` for `山田`),
+compressed or encrypted data, words in a compound (`Quillfeathers`), or text in pixels.
 
 [How it works](docs/architecture.md) explains the rules, and which of them are heuristics.
 
@@ -112,9 +133,9 @@ Measured on synthetic data only; [details and limits](docs/evidence/false-positi
 | --- | --- |
 | 26 correctly de-identified files with awkward but harmless content | 0 |
 | 40 files processed by dicom-anonymizer 2.1.0 with its 2026c table | 0 |
-| The same 40 files with that tool's default 2023 table | 2270 fail, 370 review, in 21 top-level attributes that the 2023 table lacks and the 2026c table has |
-| 175 protocol names, first run | 9 review, 0 fail |
-| 175 protocol names, after fixing 7 of them | 2 review, 0 fail |
+| The same 40 files with that tool's default 2023 table | 2270 fail, 410 review, in 21 top-level attributes that the 2023 table lacks and the 2026c table has |
+| 175 protocol names, after the detectors were adjusted to them | 2 review, 0 fail |
+| 103 other protocol names, not used for adjusting | 2 review, 1 fail |
 
 ## Limits
 
@@ -123,10 +144,13 @@ Measured on synthetic data only; [details and limits](docs/evidence/false-positi
 - It cannot see text or faces in pixels, and does not read encapsulated PDFs or archives.
 - A name in free text is found only if it follows a title or label, survived in another attribute of
   the study, or is in the `--known` list. "Discussed with Tobias" and a folder called `SMITH_JOHN` are
-  missed otherwise. The report counts paths with words it does not know.
+  missed otherwise. The report counts paths with words that could be names; read those yourself.
 - A replaced date looks like a real one. Without originals, a uniform but wrong shift is invisible.
 - Codes with Z or D allow dummy values, so unfamiliar pseudonyms are reported for review until you
-  describe them with `--allow`.
+  describe them with `--allow`. A stand-in word with up to five digits is accepted, so `Subject 1961`
+  passes although 1961 could be a year of birth.
+- Image data is skipped, including any bytes after the last frame inside Pixel Data. Names of empty
+  folders are not searched.
 - Structured report content is searched as text; the concept codes of Table E.3.4-1 are not applied.
 - Masked reports still describe your data. Treat them as confidential.
 

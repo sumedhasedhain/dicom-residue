@@ -95,6 +95,18 @@ def test_false_positives_on_protocol_names() -> None:
     }
 
 
+def test_false_positives_on_names_the_detectors_were_not_tuned_on() -> None:
+    """Written before the detectors ran on them, and left unfixed to keep the number honest."""
+    path = Path(__file__).parent / "data" / "protocol_names_2.txt"
+    names = path.read_text("utf-8").splitlines()
+    assert len(names) == 103
+    assert {name: found(name) for name in names if found(name)} == {
+        "Operator: tech": {(REVIEW, "text-name")},
+        "Loc 10-20-30": {(REVIEW, "text-date")},
+        "Dr. recon 2": {(FAIL, "text-name")},
+    }
+
+
 @pytest.mark.parametrize(
     "value",
     ["SUBJ-001", "ANON^PATIENT", "anonymous", "Removed", "0000", "Site 3 Subject 12", "XXX"],

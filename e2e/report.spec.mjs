@@ -43,8 +43,8 @@ test("a finding opens to show its files, masked", async ({ page }) => {
   const finding = page.locator(".problem", { hasText: "contains a telephone number" });
   await finding.locator("summary").focus();
   await page.keyboard.press("Enter");
-  await expect(finding.locator("li").first()).toContainText("5••• (12 characters)");
-  await expect(page.locator("body")).not.toContainText(/Quillfeather|48210937/);
+  await expect(finding.locator("li").first()).toContainText("••• (12 characters)");
+  await expect(page.locator("body")).not.toContainText(/Quillfeather|48210937|SUBJ|IM00/);
 });
 
 test("reveal shows values and says so", async ({ page }) => {
