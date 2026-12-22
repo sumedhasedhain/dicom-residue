@@ -14,10 +14,12 @@ from typing import Any
 import pydicom
 from pydicom import config
 from pydicom.datadict import keyword_for_tag
+from pydicom.dataelem import RawDataElement
 from pydicom.dataset import Dataset
 from pydicom.errors import InvalidDicomError
 from pydicom.multival import MultiValue
 from pydicom.sequence import Sequence
+from pydicom.uid import DeflatedExplicitVRLittleEndian
 
 from dicom_residue import detect
 from dicom_residue.detect import FAIL, REVIEW, Hit, Terms
@@ -244,7 +246,7 @@ class _Scanner:
             where = prefix + (keyword or f"({group:04X},{low:04X})")
             if number in PIXEL_TAGS:
                 continue
-            raw = ds.get_item(tag)
+            raw = ds.get_item(tag, keep_deferred=True)
             length = getattr(raw, "length", 0)
             if getattr(raw, "value", b"") is None and length and length > MAX_VALUE_BYTES:
                 yield Element(number, "large", None, where)
@@ -751,11 +753,28 @@ def _creator(ds: Dataset, tag: int) -> str:
 
 
 def _truncated(ds: pydicom.FileDataset, path: Path) -> str:
-    """pydicom reads a file that ends inside its last value without complaint."""
+    """pydicom accepts a file that breaks off, so compare the last element with the file size."""
+    if ds.file_meta.get("TransferSyntaxUID") == DeflatedExplicitVRLittleEndian:
+        return ""  # offsets are inside the compressed stream, which zlib checks itself
     size = path.stat().st_size
+    last, end, closed = 0, 0, True
     for tag in ds.keys():  # noqa: SIM118 - iterating the data set itself decodes it
-        raw = ds.get_item(tag)
-        start, length = getattr(raw, "value_tell", None), getattr(raw, "length", None)
-        if start is not None and length and length != 0xFFFFFFFF and start + length > size:
-            return "the file ends in the middle of a value; it is truncated"
+        raw = ds.get_item(tag, keep_deferred=True)
+        if isinstance(raw, RawDataElement):
+            start, length, open_ended = raw.value_tell, raw.length, raw.length == 0xFFFFFFFF
+        else:  # already parsed by pydicom, which does not keep the length
+            start, length, open_ended = raw.file_tell or 0, None, bool(raw.is_undefined_length)
+        if start > last:
+            last, closed = start, not open_ended
+            end = size if length is None or open_ended else start + length
+    if not closed:
+        with path.open("rb") as handle:
+            handle.seek(-8, os.SEEK_END)
+            tail = handle.read(8)
+        if tail not in (b"\xfe\xff\xdd\xe0\0\0\0\0", b"\xff\xfe\xe0\xdd\0\0\0\0"):
+            return "the last element is not closed; the file is truncated"
+    if end > size:
+        return "the file ends in the middle of a value; it is truncated"
+    if end < size:
+        return "bytes after the last readable element were not checked; the file may be damaged"
     return ""
