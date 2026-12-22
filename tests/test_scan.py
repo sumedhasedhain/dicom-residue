@@ -137,7 +137,8 @@ def test_every_table_attribute_is_reported_when_it_survives(scan_one: ScanOne) -
             dummy_allowed = rule.basic != "X"
         else:
             ds.add_new(tag, vr, SAMPLES.get(vr, "Ward three"))
-            dummy_allowed = rule.basic == "U"
+            # Only --known can tell a replaced UID from an original one.
+            dummy_allowed = rule.basic == "U" or (vr == "UI" and rule.basic != "X")
         if not dummy_allowed:
             expected[keyword_for_tag(tag)] = FAIL if rule.basic == "X" or vr == "PN" else REVIEW
     ds.file_meta.MediaStorageSOPInstanceUID = UID(str(ds.SOPInstanceUID))
@@ -162,6 +163,29 @@ def test_empty_attributes_hold_no_residue(scan_one: ScanOne) -> None:
     ds.PatientAddress = ds.StudyDescription = ""
     ds.OtherPatientIDsSequence = []
     assert scan_one(ds) == []
+
+
+def test_dummies_of_another_tool_are_not_residue(scan_one: ScanOne) -> None:
+    """The replacement values that dicom-anonymizer 2.1.0 writes."""
+    ds = clean_file(1, 1, 1)
+    ds.AdmittingDate = ds.ContentDate = "00010101"
+    ds.AcquisitionDateTime = "00010101010101.000000+0000"
+    ds.InstitutionName = ds.PatientComments = "ANONYMIZED"
+    ds.SelectorURValue, ds.SelectorASValue = "http://anonymized.invalid", "000Y"
+    ds.EncapsulatedDocument = b"Anonymized"
+    assert scan_one(ds) == []
+    ds.PatientComments = "Patient 48210937"
+    ds.PatientWeight = "71"
+    assert {f.where for f in scan_one(ds)} == {"PatientComments", "PatientWeight"}
+
+
+def test_body_part_code_is_not_a_patient_called_hand(scan_one: ScanOne) -> None:
+    ds = clean_file(1, 1, 1)
+    ds.BodyPartExamined = "HAND"
+    terms = known(value="Hand^Petra")
+    assert scan_one(ds, known=terms) == []
+    ds.BodyPartExamined = "HAND PETRA"
+    assert [f.rule for f in scan_one(ds, known=terms)] == ["known-identifier"]
 
 
 def test_options_silence_the_rule_but_not_the_detectors(scan_one: ScanOne) -> None:

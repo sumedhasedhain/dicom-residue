@@ -339,7 +339,9 @@ class _Scanner:
             # A PatientName that already has its own finding would otherwise match itself.
             terms = [self.known] if e.vr == "PN" else [self.known, self.study_terms]
             for value in _strings(e.value):
-                self._check_text(value, e.where, terms, patterns, private or e.vr in TEXT_VRS)
+                self._check_text(
+                    value, e.where, terms, patterns, private or e.vr in TEXT_VRS, e.vr == "CS"
+                )
         elif isinstance(e.value, (bytes, bytearray)):
             self._check_binary(bytes(e.value), e.where)
 
@@ -373,6 +375,8 @@ class _Scanner:
             self.result.unverified["values kept by a retain option"] += 1
         elif action == "C":
             self.result.unverified["values kept as cleaned; only patterns were checked"] += 1
+        elif action == "X" and not sequence and self._is_blank_dummy(e):
+            self.result.unverified["dummies left in attributes that should be removed"] += 1
         elif action == "X":
             self._add(
                 FAIL,
@@ -382,7 +386,7 @@ class _Scanner:
                 action,
                 value,
             )
-        elif action == "U":
+        elif action == "U" or e.vr == "UI":
             pass  # counted by _check_uids
         elif not sequence:
             self._check_dummy(e, action)
@@ -419,9 +423,23 @@ class _Scanner:
             return True
         if e.vr in ("DA", "DT"):
             return detect.is_dummy_date(value)
-        if e.vr == "TM":
+        if e.vr in ("TM", "AS"):
             return detect.is_dummy_time(value)
+        if isinstance(e.value, (bytes, bytearray)):
+            value = e.value.decode("latin-1").strip(" \0")
+            if not value.isalpha():
+                return False
         return detect.is_placeholder(value)
+
+    def _is_blank_dummy(self, e: Element) -> bool:
+        """A dummy that cannot tell anything: a dummy date, or a stand-in word without a number."""
+        values = _strings(e.value)
+        return bool(values) and all(
+            self._is_dummy(e, v)
+            and detect.person_shape(v) == 0
+            and (e.vr in ("DA", "DT") or not re.search(r"[1-9]", v))
+            for v in values
+        )
 
     def _check_unlisted(self, e: Element) -> None:
         """Attributes outside Table E.1-1 whose value representation is a risk by itself."""
@@ -459,7 +477,7 @@ class _Scanner:
                 continue
             for hit in self.known.find(value):
                 self._add(hit.severity, hit.rule, e.where, hit.message, action, value)
-            if action == "U" and not self.known.uids:
+            if action not in ("", "K", "X") and not self.known.uids:
                 self.result.unverified["UIDs that only --known could prove were replaced"] += 1
 
     def _check_text(
@@ -469,7 +487,7 @@ class _Scanner:
         terms: list[Terms],
         patterns: bool,
         dates: bool,
-        allow_terms: bool = True,
+        coded: bool = False,
     ) -> None:
         """Report each stretch of text once, by the strongest evidence for it."""
         hits: list[Hit] = []
@@ -477,7 +495,9 @@ class _Scanner:
             hits += [
                 h
                 for h in source.find(text)
-                if index == 0 or not self._allowed(text[h.start : h.end])
+                if (index == 0 or not self._allowed(text[h.start : h.end]))
+                # A code string such as HAND is a body part, not a one-word match of a name.
+                and not (coded and h.severity == REVIEW)
             ]
         for m in detect.UID_TEXT.finditer(text):
             if m[0] in self.known.uids and "retain-uids" not in self.options:

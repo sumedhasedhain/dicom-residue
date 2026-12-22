@@ -15,232 +15,40 @@ from pathlib import Path
 FAIL = "fail"
 REVIEW = "review"
 
+MAX_PSEUDONYM_DIGITS = 5
 MAX_KNOWN_BYTES = 50 * 1024 * 1024
 
+# .invalid is the host name reserved for this by RFC 2606.
 # Words that say "this is a stand-in, not a person".
 PLACEHOLDER_WORDS = frozenset(
-    [
-        "anon",
-        "anonym",
-        "anonymous",
-        "anonymized",
-        "anonymised",
-        "deidentified",
-        "deid",
-        "de",
-        "identified",
-        "id",
-        "removed",
-        "redacted",
-        "unknown",
-        "none",
-        "dummy",
-        "subject",
-        "subj",
-        "sub",
-        "patient",
-        "pat",
-        "pseudo",
-        "pseudonym",
-        "study",
-        "site",
-        "case",
-        "participant",
-        "trial",
-        "phantom",
-        "test",
-        "null",
-        "na",
-        "not",
-        "available",
-        "applicable",
-        "x",
-        "xx",
-        "xxx",
-        "xxxx",
-    ]
+    """
+    anon anonym anonymous anonymized anonymised deidentified deid de identified id removed
+    redacted unknown none dummy subject subj sub patient pat pseudo pseudonym study site
+    case participant trial phantom test null na not available applicable x xx xxx xxxx http
+    https invalid
+    """.split()
 )
 
 # Imaging and anatomy words that are also surnames, or that follow "DR" and "MS" in protocol
 # names. A match on one of these alone is ambiguous, so it is never a FAIL.
 VOCABULARY = frozenset(
-    [
-        "abdomen",
-        "abdominal",
-        "acquisition",
-        "acute",
-        "adult",
-        "angio",
-        "ankle",
-        "anterior",
-        "aorta",
-        "arm",
-        "arterial",
-        "axial",
-        "back",
-        "barium",
-        "best",
-        "biopsy",
-        "black",
-        "blade",
-        "body",
-        "bone",
-        "bowel",
-        "brain",
-        "breast",
-        "cardiac",
-        "carotid",
-        "cervical",
-        "chest",
-        "clavicle",
-        "colon",
-        "contrast",
-        "coronal",
-        "cor",
-        "cranial",
-        "ct",
-        "day",
-        "delayed",
-        "diffusion",
-        "digital",
-        "dual",
-        "dose",
-        "dynamic",
-        "elbow",
-        "eye",
-        "face",
-        "fast",
-        "fat",
-        "femur",
-        "field",
-        "fine",
-        "finger",
-        "follow",
-        "foot",
-        "forearm",
-        "frontal",
-        "gated",
-        "gray",
-        "grey",
-        "hand",
-        "head",
-        "heart",
-        "heel",
-        "hip",
-        "image",
-        "images",
-        "kidney",
-        "knee",
-        "lateral",
-        "left",
-        "leg",
-        "lesion",
-        "lesions",
-        "liver",
-        "localizer",
-        "long",
-        "low",
-        "lumbar",
-        "lung",
-        "may",
-        "medium",
-        "mark",
-        "mr",
-        "mri",
-        "neck",
-        "oblique",
-        "orbit",
-        "pancreas",
-        "pelvis",
-        "pet",
-        "phase",
-        "portable",
-        "posterior",
-        "post",
-        "pre",
-        "prone",
-        "prostate",
-        "protocol",
-        "pulmonary",
-        "ray",
-        "renal",
-        "rest",
-        "rib",
-        "ribs",
-        "right",
-        "routine",
-        "sagittal",
-        "sag",
-        "scan",
-        "scout",
-        "screening",
-        "series",
-        "short",
-        "shoulder",
-        "sinus",
-        "skull",
-        "slice",
-        "small",
-        "soft",
-        "spin",
-        "spine",
-        "spleen",
-        "standard",
-        "sternum",
-        "stone",
-        "stress",
-        "supine",
-        "thigh",
-        "thin",
-        "thorax",
-        "thoracic",
-        "thumb",
-        "tibia",
-        "toe",
-        "tra",
-        "transverse",
-        "upper",
-        "upright",
-        "us",
-        "venous",
-        "vessel",
-        "view",
-        "volume",
-        "water",
-        "white",
-        "window",
-        "with",
-        "without",
-        "wrist",
-        "young",
-        "plaque",
-        "protocol",
-        "sclerosis",
-    ]
+    """
+    abdomen abdominal acquisition acute adult angio ankle anterior aorta arm arterial axial
+    back barium best biopsy black blade body bone bowel brain breast cardiac carotid
+    cervical chest clavicle colon contrast coronal cor cranial ct day delayed diffusion
+    digital dual dose dynamic elbow eye face fast fat femur field fine finger follow foot
+    forearm frontal gated gray grey hand head heart heel hip image images kidney knee
+    lateral left leg lesion lesions liver localizer long low lumbar lung may medium mark mr
+    mri neck oblique orbit pancreas pelvis pet phase portable posterior post pre prone
+    prostate protocol pulmonary ray renal rest rib ribs right routine sagittal sag scan
+    scout screening series short shoulder sinus skull slice small soft spin spine spleen
+    standard sternum stone stress supine thigh thin thorax thoracic thumb tibia toe tra
+    transverse upper upright us venous vessel view volume water white window with without
+    wrist young plaque protocol sclerosis
+    """.split()
 )
 
-_NAME_TITLES = frozenset(
-    [
-        "dr",
-        "md",
-        "phd",
-        "mr",
-        "mrs",
-        "ms",
-        "prof",
-        "jr",
-        "sr",
-        "ii",
-        "iii",
-        "iv",
-        "rt",
-        "van",
-        "von",
-        "der",
-        "den",
-        "del",
-    ]
-)
+_NAME_TITLES = frozenset("dr md phd mr mrs ms prof jr sr ii iii iv rt van von der den del".split())
 _WORDS = re.compile(r"[^\W\d_]+|\d+")
 
 
@@ -269,11 +77,16 @@ def _fold(word: str) -> str:
 
 
 def is_placeholder(value: str) -> bool:
-    """True for values that announce themselves as stand-ins: SUBJ-001, ANON^PATIENT, 0000."""
-    letters = [w for w, _, _ in tokens(value) if not w.isdecimal()]
+    """True for values that announce themselves as stand-ins: SUBJ-001, ANON^PATIENT, 0000.
+
+    More than MAX_PSEUDONYM_DIGITS digits could be a record number behind a harmless word.
+    """
+    words = [w for w, _, _ in tokens(value)]
+    letters = [w for w in words if not w.isdecimal()]
     if not letters:
         return not re.search(r"[1-9]", value)
-    return all(w in PLACEHOLDER_WORDS for w in letters)
+    digits = sum(len(w) for w in words if w.isdecimal())
+    return digits <= MAX_PSEUDONYM_DIGITS and all(w in PLACEHOLDER_WORDS for w in letters)
 
 
 def is_dummy_date(value: str) -> bool:
@@ -583,31 +396,9 @@ _PATH_WORDS = (
     VOCABULARY
     | PLACEHOLDER_WORDS
     | frozenset(
-        [
-            "dcm",
-            "dicom",
-            "dicomdir",
-            "img",
-            "ima",
-            "instance",
-            "export",
-            "output",
-            "data",
-            "txt",
-            "csv",
-            "json",
-            "pdf",
-            "zip",
-            "html",
-            "xml",
-            "nii",
-            "readme",
-            "visit",
-            "session",
-            "baseline",
-            "scans",
-            "slices",
-            "files",
-        ]
+        """
+    dcm dicom dicomdir img ima instance export output data txt csv json pdf zip html xml nii
+    readme visit session baseline scans slices files
+    """.split()
     )
 )

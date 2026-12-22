@@ -102,6 +102,11 @@ def test_person_shape(value: str, parts: int) -> None:
     assert detect.person_shape(value) == parts
 
 
+@pytest.mark.parametrize("value", ["Patient 48210937", "SMITH-001", "48210937", "MR123456"])
+def test_record_numbers_are_not_placeholders(value: str) -> None:
+    assert not detect.is_placeholder(value)
+
+
 def test_dummy_dates() -> None:
     assert detect.is_dummy_date("19000101")
     assert detect.is_dummy_date("00010101120000.00")
